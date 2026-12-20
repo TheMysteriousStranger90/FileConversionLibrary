@@ -5,8 +5,20 @@ using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts XML data to CSV. Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class XmlToCsvConverter : IConverter<XmlData, string>
 {
+    /// <summary>Converts <paramref name="input"/> to CSV.</summary>
+    /// <param name="input">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.CsvConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The CSV text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public string Convert(XmlData input, object? options = null)
     {
         if (input == null)

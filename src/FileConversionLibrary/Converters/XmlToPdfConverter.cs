@@ -1,4 +1,6 @@
-﻿using System.Xml.Linq;
+using System.Globalization;
+using System.Xml.Linq;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 using iTextSharp.text;
@@ -6,8 +8,33 @@ using iTextSharp.text.pdf;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts XML data to PDF. Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class XmlToPdfConverter : IConverter<XmlData, byte[]>
 {
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Creates a converter that stamps "generated" times with the system clock (UTC).</summary>
+    public XmlToPdfConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal XmlToPdfConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
+    /// <summary>Converts <paramref name="input"/> to PDF.</summary>
+    /// <param name="input">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.PdfConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The PDF document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public byte[] Convert(XmlData input, object? options = null)
     {
         if (input?.Document == null)
@@ -24,9 +51,34 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
         float[]? columnWidths = null;
         bool includeCData = true;
         bool includeComments = false;
+        string? title = null;
+        bool includeTimestamp = false;
+        bool includeRowNumbers = false;
+        bool landscapeOrientation = false;
+        string? fontFamily = null;
 
         if (options is Dictionary<string, object> optionsDict)
         {
+            // Title and timestamp were never shown by XML to PDF before 1.9, so they need an explicit request.
+            title = OptionReader.GetExplicitString(optionsDict, "title");
+            includeTimestamp = OptionReader.IsExplicitlyTrue(optionsDict, "includeTimestamp");
+
+            if (optionsDict.TryGetValue("includeRowNumbers", out var rowNums) && rowNums is bool rowNumsValue)
+            {
+                includeRowNumbers = rowNumsValue;
+            }
+
+            if (optionsDict.TryGetValue("landscapeOrientation", out var landscape) && landscape is bool landscapeValue)
+            {
+                landscapeOrientation = landscapeValue;
+            }
+
+            if (optionsDict.TryGetValue("fontFamily", out var family) && family is string familyValue &&
+                !familyValue.Equals(FontFactory.HELVETICA, StringComparison.OrdinalIgnoreCase))
+            {
+                fontFamily = familyValue;
+            }
+
             if (optionsDict.TryGetValue("fontSize", out var size) && size is float sizeValue)
             {
                 fontSize = sizeValue;
@@ -74,9 +126,12 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
             }
         }
 
+        // Resolved before any output is produced, so a wrong path fails fast as a bad argument.
+        var customFont = PdfFonts.FromOptions(options as IReadOnlyDictionary<string, object>);
+
         using (var memoryStream = new MemoryStream())
         {
-            var document = new Document(PageSize.A4, 50, 50, 50, 50);
+            var document = new Document(landscapeOrientation ? PageSize.A4.Rotate() : PageSize.A4, 50, 50, 50, 50);
             var writer = PdfWriter.GetInstance(document, memoryStream);
 
             writer.SetPdfVersion(PdfWriter.PDF_VERSION_1_7);
@@ -84,33 +139,66 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
 
             document.Open();
 
-            document.AddTitle("XML Data Export");
+            document.AddTitle(string.IsNullOrEmpty(title) ? "XML Data Export" : title);
             document.AddCreationDate();
             document.AddCreator("FileConversionLibrary");
 
-            var font = FontFactory.GetFont(FontFactory.HELVETICA, fontSize);
-            var headerFont = FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize);
-            var cdataFont = FontFactory.GetFont(FontFactory.COURIER, fontSize - 0.5f);
-            var commentFont = FontFactory.GetFont(FontFactory.HELVETICA_OBLIQUE, fontSize - 0.5f);
+            // A custom font (FontPath) replaces every standard font, so no text falls back to a font without its glyphs.
+            var font = customFont != null ? new Font(customFont, fontSize)
+                : fontFamily == null ? FontFactory.GetFont(FontFactory.HELVETICA, fontSize)
+                : FontFactory.GetFont(fontFamily, fontSize);
+            var headerFont = customFont != null ? new Font(customFont, fontSize, Font.BOLD)
+                : fontFamily == null ? FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize)
+                : FontFactory.GetFont(fontFamily, fontSize, Font.BOLD);
+            var titleFont = customFont != null ? new Font(customFont, fontSize + 6, Font.BOLD)
+                : fontFamily == null ? FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize + 6)
+                : FontFactory.GetFont(fontFamily, fontSize + 6, Font.BOLD);
+            var cdataFont = customFont != null ? new Font(customFont, fontSize - 0.5f)
+                : FontFactory.GetFont(FontFactory.COURIER, fontSize - 0.5f);
+            var commentFont = customFont != null ? new Font(customFont, fontSize - 0.5f, Font.ITALIC)
+                : FontFactory.GetFont(FontFactory.HELVETICA_OBLIQUE, fontSize - 0.5f);
+            var elementFont = customFont != null ? new Font(customFont, fontSize, Font.BOLD)
+                : FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize);
+            var attributeFont = customFont != null ? new Font(customFont, fontSize - 0.5f, Font.ITALIC)
+                : FontFactory.GetFont(FontFactory.HELVETICA_OBLIQUE, fontSize - 0.5f);
+
+            if (!string.IsNullOrEmpty(title))
+            {
+                document.Add(new Paragraph(title, titleFont)
+                {
+                    Alignment = Element.ALIGN_CENTER,
+                    SpacingAfter = 20f
+                });
+            }
+
+            if (includeTimestamp)
+            {
+                document.Add(new Paragraph(GeneratedTimestamp.ForDocument(_timeProvider), font)
+                {
+                    Alignment = Element.ALIGN_CENTER,
+                    SpacingAfter = 15f
+                });
+            }
 
             if (hierarchicalView && input.Document?.Root != null)
             {
-                var title = new Paragraph("XML Document Structure",
+                var structureHeading = new Paragraph("XML Document Structure",
                     FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize + 4));
-                title.Alignment = Element.ALIGN_CENTER;
-                title.SpacingAfter = 20f;
-                document.Add(title);
+                structureHeading.Alignment = Element.ALIGN_CENTER;
+                structureHeading.SpacingAfter = 20f;
+                document.Add(structureHeading);
 
-                AddHierarchicalContent(document, input.Document.Root, font, cdataFont, commentFont,
-                    includeCData, includeComments);
+                AddHierarchicalContent(document, input.Document.Root, font, elementFont, attributeFont, cdataFont,
+                    commentFont, includeCData, includeComments);
             }
             else if (input.Headers != null && input.Rows != null && input.Headers.Length > 0)
             {
-                var table = new PdfPTable(input.Headers.Length);
+                var columnCount = input.Headers.Length + (includeRowNumbers ? 1 : 0);
+                var table = new PdfPTable(columnCount);
                 table.WidthPercentage = 100;
                 table.DefaultCell.Padding = tablePadding;
 
-                if (columnWidths != null && columnWidths.Length == input.Headers.Length)
+                if (columnWidths != null && columnWidths.Length == columnCount)
                 {
                     table.SetWidths(columnWidths);
                 }
@@ -120,7 +208,8 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
                     table.DefaultCell.Border = Rectangle.NO_BORDER;
                 }
 
-                foreach (var header in input.Headers)
+                var headers = includeRowNumbers ? input.Headers.Prepend("Row #") : input.Headers;
+                foreach (var header in headers)
                 {
                     var cell = new PdfPCell(new Phrase(header, headerFont));
                     cell.BackgroundColor = headerBackgroundColor;
@@ -144,6 +233,28 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
                     if (alternateRowColors && i % 2 == 1)
                     {
                         rowBackground = new BaseColor(240, 240, 240);
+                    }
+
+                    if (includeRowNumbers)
+                    {
+                        var numberCell = new PdfPCell(new Phrase((i + 1).ToString(CultureInfo.InvariantCulture), font))
+                        {
+                            HorizontalAlignment = Element.ALIGN_CENTER,
+                            VerticalAlignment = Element.ALIGN_MIDDLE,
+                            Padding = tablePadding
+                        };
+
+                        if (rowBackground != null)
+                        {
+                            numberCell.BackgroundColor = rowBackground;
+                        }
+
+                        if (!addBorders)
+                        {
+                            numberCell.Border = Rectangle.NO_BORDER;
+                        }
+
+                        table.AddCell(numberCell);
                     }
 
                     for (int j = 0; j < row.Length && j < input.Headers.Length; j++)
@@ -178,8 +289,8 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
 
                 if (input.Document?.Root != null)
                 {
-                    AddHierarchicalContent(document, input.Document.Root, font, cdataFont, commentFont,
-                        includeCData, includeComments);
+                    AddHierarchicalContent(document, input.Document.Root, font, elementFont, attributeFont, cdataFont,
+                        commentFont, includeCData, includeComments);
                 }
                 else
                 {
@@ -193,22 +304,20 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
         }
     }
 
-    private static void AddHierarchicalContent(Document document, XElement element, Font font, Font cdataFont,
-        Font commentFont, bool includeCData, bool includeComments, int level = 0)
+    private static void AddHierarchicalContent(Document document, XElement element, Font font, Font elementFont,
+        Font attributeFont, Font cdataFont, Font commentFont, bool includeCData, bool includeComments, int level = 0)
     {
         string indent = new string(' ', level * 4);
 
-        var elementFont = FontFactory.GetFont(FontFactory.HELVETICA_BOLD, font.Size);
         var elementNameParagraph = new Paragraph($"{indent}{element.Name.LocalName}", elementFont);
         elementNameParagraph.SpacingBefore = level == 0 ? 0 : 5f;
         document.Add(elementNameParagraph);
 
         if (element.Attributes().Any())
         {
-            var attrFont = FontFactory.GetFont(FontFactory.HELVETICA_OBLIQUE, font.Size - 0.5f);
             foreach (var attr in element.Attributes().Where(a => !a.IsNamespaceDeclaration))
             {
-                document.Add(new Paragraph($"{indent}  @{attr.Name.LocalName}: {attr.Value}", attrFont));
+                document.Add(new Paragraph($"{indent}  @{attr.Name.LocalName}: {attr.Value}", attributeFont));
             }
         }
 
@@ -258,7 +367,7 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
 
         foreach (var child in element.Elements())
         {
-            AddHierarchicalContent(document, child, font, cdataFont, commentFont,
+            AddHierarchicalContent(document, child, font, elementFont, attributeFont, cdataFont, commentFont,
                 includeCData, includeComments, level + 1);
         }
     }

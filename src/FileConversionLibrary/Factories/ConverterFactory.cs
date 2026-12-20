@@ -6,8 +6,18 @@ using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Factories;
 
+/// <summary>
+/// Creates the converter for a source data type and an output format. Most callers should use
+/// <see cref="FileConverter"/>; this class is planned to become internal in 2.0.
+/// </summary>
 public class ConverterFactory
 {
+    /// <summary>Returns a new converter from <typeparamref name="TInput"/> to <paramref name="format"/>.</summary>
+    /// <typeparam name="TInput"><see cref="Models.CsvData"/> or <see cref="Models.XmlData"/>.</typeparam>
+    /// <typeparam name="TOutput"><see cref="string"/> for text formats, <c>byte[]</c> for PDF and Word.</typeparam>
+    /// <param name="format">The output format.</param>
+    /// <returns>The converter.</returns>
+    /// <exception cref="NotSupportedException">The combination of types and format is not supported.</exception>
     [SuppressMessage("Performance", "CA1822:MarkMembersAsStatic",
         Justification = "Factory method may have instance state in future versions")]
     public IConverter<TInput, TOutput> GetConverter<TInput, TOutput>(OutputFormat format = OutputFormat.Json)

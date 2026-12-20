@@ -1,127 +1,146 @@
+using System.Text;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
-using FileConversionLibrary.Readers;
-using System.Text;
 using FileConversionLibrary.Models.Options;
+using FileConversionLibrary.Readers;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts CSV or XML streams, picking the conversion from <see cref="Models.Options.ConversionOptions.SourceFormat"/>
+/// and <see cref="Models.Options.ConversionOptions.TargetFormat"/>. Most callers should use
+/// <see cref="FileConverter"/>; this class is planned to become internal in 2.0.
+/// </summary>
 public class StreamConverter : IStreamConverter
 {
     private readonly IInMemoryConverter _inMemoryConverter;
     private readonly IExceptionHandler? _exceptionHandler;
 
+    /// <summary>Creates a stream converter.</summary>
+    /// <param name="inMemoryConverter">Performs the conversion once the stream is parsed.</param>
+    /// <param name="exceptionHandler">Notified when a conversion fails, or <see langword="null"/>.</param>
     public StreamConverter(IInMemoryConverter inMemoryConverter, IExceptionHandler? exceptionHandler = null)
     {
         _inMemoryConverter = inMemoryConverter;
         _exceptionHandler = exceptionHandler;
     }
 
-    public async Task<Stream> ConvertAsync(Stream input, ConversionOptions options)
+    /// <inheritdoc/>
+    public Task<Stream> ConvertAsync(Stream input, ConversionOptions options) =>
+        ConvertAsync(input, options, CancellationToken.None);
+
+    /// <inheritdoc/>
+    public Task<byte[]> ConvertToBytesAsync(Stream input, ConversionOptions options) =>
+        ConvertToBytesAsync(input, options, CancellationToken.None);
+
+    /// <inheritdoc/>
+    public Task<string> ConvertToStringAsync(Stream input, ConversionOptions options) =>
+        ConvertToStringAsync(input, options, CancellationToken.None);
+
+    internal async Task<Stream> ConvertAsync(Stream input, ConversionOptions options,
+        CancellationToken cancellationToken)
     {
         try
         {
-            var result = await ConvertToBytesAsync(input, options);
+            var result = await ConvertToBytesCoreAsync(input, options, cancellationToken).ConfigureAwait(false);
             return new MemoryStream(result);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
         }
     }
 
-    public async Task<byte[]> ConvertToBytesAsync(Stream input, ConversionOptions options)
+    internal async Task<byte[]> ConvertToBytesAsync(Stream input, ConversionOptions options,
+        CancellationToken cancellationToken)
     {
         try
         {
-            var data = await ReadDataFromStream(input, options.SourceFormat);
-
-            return options.TargetFormat.ToLowerInvariant() switch
-            {
-                "pdf" => ConvertToPdfBytes(data, options),
-                "word" or "docx" => ConvertToWordBytes(data, options),
-                _ => Encoding.UTF8.GetBytes(await ConvertToStringAsync(input, options))
-            };
+            return await ConvertToBytesCoreAsync(input, options, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
         }
     }
 
-    public async Task<string> ConvertToStringAsync(Stream input, ConversionOptions options)
+    internal async Task<string> ConvertToStringAsync(Stream input, ConversionOptions options,
+        CancellationToken cancellationToken)
     {
         try
         {
-            var data = await ReadDataFromStream(input, options.SourceFormat);
-
-            return options.TargetFormat.ToLowerInvariant() switch
-            {
-                "json" => ConvertToJsonString(data, options),
-                "xml" => ConvertToXmlString(data, options),
-                "yaml" or "yml" => ConvertToYamlString(data, options),
-                "csv" => ConvertToCsvString(data, options),
-                _ => throw new NotSupportedException(
-                    $"Target format {options.TargetFormat} is not supported for string conversion")
-            };
+            var data = await ReadDataFromStreamAsync(input, options.SourceFormat, cancellationToken)
+                .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return ConvertToText(data, options);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
         }
     }
 
-    private async Task<object> ReadDataFromStream(Stream input, string sourceFormat)
+    private async Task<byte[]> ConvertToBytesCoreAsync(Stream input, ConversionOptions options,
+        CancellationToken cancellationToken)
     {
-        input.Position = 0;
+        var data = await ReadDataFromStreamAsync(input, options.SourceFormat, cancellationToken)
+            .ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        return sourceFormat.ToLowerInvariant() switch
+        return options.TargetFormat.ToLowerInvariant() switch
         {
-            "csv" => await ReadCsvFromStream(input),
-            "xml" => await ReadXmlFromStream(input),
-            _ => throw new NotSupportedException($"Source format {sourceFormat} is not supported")
+            "pdf" => ConvertToPdfBytes(data, options),
+            "word" or "docx" => ConvertToWordBytes(data, options),
+            _ => Encoding.UTF8.GetBytes(ConvertToText(data, options))
         };
     }
 
-    private async Task<CsvData> ReadCsvFromStream(Stream input)
+    private string ConvertToText(object data, ConversionOptions options)
     {
-        using var reader = new StreamReader(input, leaveOpen: true);
-        var content = await reader.ReadToEndAsync();
-
-        var tempFile = Path.GetTempFileName();
-        try
+        return options.TargetFormat.ToLowerInvariant() switch
         {
-            await File.WriteAllTextAsync(tempFile, content);
-            var csvReader = new CsvFileReader(_exceptionHandler);
-            return await csvReader.ReadAsync(tempFile);
-        }
-        finally
-        {
-            if (File.Exists(tempFile))
-                File.Delete(tempFile);
-        }
+            "json" => ConvertToJsonString(data, options),
+            "xml" => ConvertToXmlString(data, options),
+            "yaml" or "yml" => ConvertToYamlString(data, options),
+            "csv" => ConvertToCsvString(data, options),
+            _ => throw new NotSupportedException(
+                $"Target format {options.TargetFormat} is not supported for string conversion")
+        };
     }
 
-    private async Task<XmlData> ReadXmlFromStream(Stream input)
+    // The input is read exactly once: from the start when the stream can seek (as in 1.8), from the current
+    // position otherwise, so forward-only streams such as HTTP request bodies work too. Nothing touches disk.
+    private static async Task<object> ReadDataFromStreamAsync(Stream input, string sourceFormat,
+        CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(input, leaveOpen: true);
-        var content = await reader.ReadToEndAsync();
+        ArgumentNullException.ThrowIfNull(input);
 
-        var tempFile = Path.GetTempFileName();
-        try
+        var format = sourceFormat.ToLowerInvariant();
+        if (format is not ("csv" or "xml"))
         {
-            await File.WriteAllTextAsync(tempFile, content);
-            var xmlReader = new XmlFileReader(_exceptionHandler);
-            return await xmlReader.ReadAsync(tempFile);
+            throw new NotSupportedException($"Source format {sourceFormat} is not supported");
         }
-        finally
+
+        if (input.CanSeek)
         {
-            if (File.Exists(tempFile))
-                File.Delete(tempFile);
+            input.Position = 0;
         }
+
+        using var buffer = new MemoryStream();
+        await input.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        buffer.Position = 0;
+
+        if (format == "xml")
+        {
+            return await new XmlFileReader().ReadFromStreamAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        using var reader = new StreamReader(buffer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        return await new CsvFileReader().ReadFromTextAsync(content, cancellationToken).ConfigureAwait(false);
     }
 
     private string ConvertToJsonString(object data, ConversionOptions options)

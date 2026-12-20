@@ -3,9 +3,12 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
-    <!-- CS0618: XmlData.Headers/Rows are [Obsolete] but needed for table-based in-memory conversions -->
-    <NoWarn>$(NoWarn);CS0618;CA1861</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The sample registers FileConverter through dependency injection -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection"/>
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FileConversionLibrary\FileConversionLibrary.csproj"/>

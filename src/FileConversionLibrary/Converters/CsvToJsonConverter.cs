@@ -1,12 +1,24 @@
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 using Newtonsoft.Json;
-using System.Globalization;
 
 namespace FileConversionLibrary.Converters
 {
+    /// <summary>
+    /// Converts CSV data to JSON. Most callers should use <see cref="FileConverter"/>; this class is planned to
+    /// become internal in 2.0.
+    /// </summary>
     public class CsvToJsonConverter : IConverter<CsvData, string>
     {
+        /// <summary>Converts <paramref name="input"/> to JSON.</summary>
+        /// <param name="input">The CSV data; it needs at least one header.</param>
+        /// <param name="options">
+        /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+        /// <see cref="Models.Options.JsonConversionOptions"/>; <see langword="null"/> uses the defaults.
+        /// </param>
+        /// <returns>The JSON text.</returns>
+        /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
         public string Convert(CsvData input, object? options = null)
         {
             if (input?.Headers == null || input.Rows == null)
@@ -228,46 +240,12 @@ namespace FileConversionLibrary.Converters
             if (!convertValues)
                 return value;
 
-            if (!string.IsNullOrEmpty(dateFormat))
-            {
-                if (DateTime.TryParseExact(value, dateFormat, CultureInfo.InvariantCulture,
-                        DateTimeStyles.None, out var dateValue))
-                {
-                    return dateValue;
-                }
-            }
-            else if (DateTime.TryParse(value, out var genericDateValue))
-            {
-                return genericDateValue;
-            }
-
-            if (int.TryParse(value, out var intValue))
-            {
-                return intValue;
-            }
-
-            if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var doubleValue))
-            {
-                return doubleValue;
-            }
-
-            if (decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var decimalValue))
-            {
-                return decimalValue;
-            }
-
-            if (bool.TryParse(value, out var boolValue))
-            {
-                return boolValue;
-            }
-
-            if (value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
-                value.Equals("NULL", StringComparison.Ordinal))
+            if (value.Equals("null", StringComparison.OrdinalIgnoreCase))
             {
                 return null!;
             }
 
-            return value;
+            return ValueParser.Parse(value, dateFormat);
         }
 
         private static void CreateNestedObject(Dictionary<string, object> target, string key, object value,

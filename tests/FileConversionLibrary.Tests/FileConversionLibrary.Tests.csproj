@@ -3,18 +3,21 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- xUnit v3 test projects are self-hosting executables (Microsoft Testing Platform) -->
+    <OutputType>Exe</OutputType>
     <NoWarn>$(NoWarn);CA1707;CA1062;CA2007;CA1310;CA1847;CA1861</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk"/>
-    <PackageReference Include="NUnit"/>
-    <PackageReference Include="NUnit3TestAdapter"/>
-    <PackageReference Include="NUnit.Analyzers"/>
-    <PackageReference Include="coverlet.collector">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
-    </PackageReference>
+    <PackageReference Include="xunit.v3"/>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection"/>
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport"/>
+    <PackageReference Include="coverlet.MTP"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- PT Sans (SIL OFL 1.1, see OFL.txt): a Cyrillic-capable font for PdfConversionOptions.FontPath tests -->
+    <None Include="TestAssets\**\*" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
 
   <ItemGroup>

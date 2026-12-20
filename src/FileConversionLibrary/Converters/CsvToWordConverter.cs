@@ -1,13 +1,40 @@
-﻿using FileConversionLibrary.Interfaces;
-using FileConversionLibrary.Models;
+using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using FileConversionLibrary.Converters.Internal;
+using FileConversionLibrary.Interfaces;
+using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts CSV data to Word (.docx). Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class CsvToWordConverter : IConverter<CsvData, byte[]>
 {
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Creates a converter that stamps "generated" times with the system clock (UTC).</summary>
+    public CsvToWordConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal CsvToWordConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
+    /// <summary>Converts <paramref name="input"/> to Word (.docx).</summary>
+    /// <param name="input">The CSV data; it needs at least one header.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.WordConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The .docx document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public byte[] Convert(CsvData input, object? options = null)
     {
         if (input?.Headers == null || input.Rows == null)
@@ -33,7 +60,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         bool autoFitTable = true;
         string headerStyle = "strong";
         int titleFontSize = 16;
-        bool includeStatistics = true;
+        bool includeStatistics = false;
         string pageOrientation = "portrait";
         double tableWidth = 100.0;
         bool wrapText = true;
@@ -135,8 +162,6 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
                 mainPart.Document = new Document();
                 var body = mainPart.Document.AppendChild(new Body());
 
-                SetupPageSettings(body, pageOrientation);
-
                 if (!string.IsNullOrEmpty(title))
                 {
                     AddTitle(body, title, fontFamily, titleFontSize);
@@ -144,7 +169,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
 
                 if (includeTimestamp)
                 {
-                    AddTimestamp(body, fontFamily, fontSize);
+                    AddTimestamp(body, fontFamily, fontSize, GeneratedTimestamp.ForDocument(_timeProvider));
                 }
 
                 if (useTable)
@@ -167,9 +192,13 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
 
                 if (includeStatistics)
                 {
-                    //AddStatistics(body, input, fontFamily, fontSize);
+                    AddStatistics(body, input, fontFamily, fontSize);
                 }
 
+                // The section properties (page size and orientation) must be the last child of the body.
+                SetupPageSettings(body, pageOrientation);
+
+                WordSchemaNormalizer.Normalize(mainPart.Document);
                 wordDocument.Save();
             }
 
@@ -177,7 +206,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         }
     }
 
-    private static void SetupPageSettings(Body body, string orientation)
+    internal static void SetupPageSettings(Body body, string orientation)
     {
         var sectionProperties = new SectionProperties();
         var pageSize = new PageSize();
@@ -224,11 +253,11 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         body.AppendChild(titleParagraph);
     }
 
-    private static void AddTimestamp(Body body, string fontFamily, int fontSize)
+    internal static void AddTimestamp(Body body, string fontFamily, int fontSize, string timestamp)
     {
         var timestampParagraph = new Paragraph();
         var timestampRun = new Run();
-        var timestampText = new Text($"Generated on: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        var timestampText = new Text(timestamp);
 
         var timestampRunProperties = new RunProperties(
             new FontSize { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
@@ -391,7 +420,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
             case "heading":
                 runProperties.AppendChild(new Bold());
                 runProperties.AppendChild(new FontSize
-                    { Val = ((fontSize + 2) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) });
+                { Val = ((fontSize + 2) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) });
                 break;
         }
 
@@ -548,30 +577,38 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
             body.AppendChild(rowParagraph);
         }
     }
-/*
+
     private void AddStatistics(Body body, CsvData input, string fontFamily, int fontSize)
     {
-        var statsParagraph = new Paragraph();
-        var statsRun = new Run();
-        var statsText = new Text($"\nStatistics:\nTotal rows: {input.Rows.Count}\nTotal columns: {input.Headers.Length}\nGenerated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-
-        var statsRunProperties = new RunProperties(
-            new FontSize { Val = ((fontSize - 1) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+        var statsRun = new Run(new RunProperties(
+            new FontSize { Val = ((fontSize - 1) * 2).ToString(CultureInfo.InvariantCulture) },
             new Italic(),
-            new RunFonts { Ascii = fontFamily }
-        );
+            new RunFonts { Ascii = fontFamily }));
 
-        statsRun.AppendChild(statsRunProperties);
-        statsRun.AppendChild(statsText);
-        statsParagraph.AppendChild(statsRun);
+        string[] lines =
+        [
+            "Statistics:",
+            string.Create(CultureInfo.InvariantCulture, $"Total rows: {input.Rows.Count}"),
+            string.Create(CultureInfo.InvariantCulture, $"Total columns: {input.Headers.Length}"),
+            GeneratedTimestamp.ForDocument(_timeProvider)
+        ];
 
-        var statsParagraphProperties = new ParagraphProperties(
-            new SpacingBetweenLines { Before = "240" },
-            new Justification { Val = JustificationValues.Right }
-        );
-        statsParagraph.PrependChild(statsParagraphProperties);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                statsRun.AppendChild(new Break());
+            }
+
+            statsRun.AppendChild(new Text(lines[i]));
+        }
+
+        var statsParagraph = new Paragraph(
+            new ParagraphProperties(
+                new SpacingBetweenLines { Before = "240" },
+                new Justification { Val = JustificationValues.Right }),
+            statsRun);
 
         body.AppendChild(statsParagraph);
     }
-*/
 }

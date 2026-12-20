@@ -1,18 +1,32 @@
-﻿using System.Text;
+using System.Text;
 using FileConversionLibrary.Interfaces;
 
 namespace FileConversionLibrary.Writers;
 
-public class YamlFileWriter : IFileWriter<string>
+/// <summary>
+/// Writes YAML output atomically: a temporary file replaces the target only when complete. A different extension is replaced with .yaml (or .yml).
+/// Most callers should use <see cref="FileConverter"/>; this class is planned to become internal in 2.0.
+/// </summary>
+public class YamlFileWriter : IFileWriter<string>, ICancellableFileWriter<string>
 {
     private readonly IExceptionHandler? _exceptionHandler;
 
+    /// <summary>Creates the writer.</summary>
+    /// <param name="exceptionHandler">Notified when writing fails, or <see langword="null"/>.</param>
     public YamlFileWriter(IExceptionHandler? exceptionHandler = null)
     {
         _exceptionHandler = exceptionHandler;
     }
 
-    public async Task WriteAsync(string filePath, string data, object? options = null)
+    /// <inheritdoc/>
+    public Task WriteAsync(string filePath, string data, object? options = null) =>
+        WriteCoreAsync(filePath, data, CancellationToken.None);
+
+    Task ICancellableFileWriter<string>.WriteAsync(string filePath, string data, object? options,
+        CancellationToken cancellationToken) =>
+        WriteCoreAsync(filePath, data, cancellationToken);
+
+    private async Task WriteCoreAsync(string filePath, string data, CancellationToken cancellationToken)
     {
         try
         {
@@ -24,9 +38,9 @@ public class YamlFileWriter : IFileWriter<string>
 
             data = CleanupYamlOutput(data);
 
-            await File.WriteAllTextAsync(filePath, data);
+            await AtomicFile.WriteTextAsync(filePath, data, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;

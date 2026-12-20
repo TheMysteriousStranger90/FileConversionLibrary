@@ -1,3 +1,4 @@
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 using iTextSharp.text;
@@ -5,8 +6,33 @@ using iTextSharp.text.pdf;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts CSV data to PDF. Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class CsvToPdfConverter : IConverter<CsvData, byte[]>
 {
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Creates a converter that stamps "generated" times with the system clock (UTC).</summary>
+    public CsvToPdfConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal CsvToPdfConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
+    /// <summary>Converts <paramref name="input"/> to PDF.</summary>
+    /// <param name="input">The CSV data; it needs at least one header.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.PdfConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The PDF document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public byte[] Convert(CsvData input, object? options = null)
     {
         if (input?.Headers == null || input.Rows == null)
@@ -104,6 +130,9 @@ public class CsvToPdfConverter : IConverter<CsvData, byte[]>
             }
         }
 
+        // Resolved before any output is produced, so a wrong path fails fast as a bad argument.
+        var customFont = PdfFonts.FromOptions(options as IReadOnlyDictionary<string, object>);
+
         using (var memoryStream = new MemoryStream())
         {
             Rectangle pageSizeRect = landscapeOrientation ? pageSize.Rotate() : pageSize;
@@ -120,7 +149,7 @@ public class CsvToPdfConverter : IConverter<CsvData, byte[]>
             document.AddCreator("FileConversionLibrary");
             document.AddSubject("CSV to PDF Conversion");
 
-            var baseFont = BaseFont.CreateFont(fontFamily, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
+            var baseFont = customFont ?? BaseFont.CreateFont(fontFamily, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
             var headerFont = new Font(baseFont, fontSize + 1, Font.BOLD);
             var cellFont = new Font(baseFont, fontSize);
             var titleFont = new Font(baseFont, fontSize + 6, Font.BOLD);
@@ -135,7 +164,7 @@ public class CsvToPdfConverter : IConverter<CsvData, byte[]>
 
             if (includeTimestamp)
             {
-                var timestampParagraph = new Paragraph($"Generated on: {DateTime.Now:yyyy-MM-dd HH:mm:ss}", cellFont);
+                var timestampParagraph = new Paragraph(GeneratedTimestamp.ForDocument(_timeProvider), cellFont);
                 timestampParagraph.Alignment = Element.ALIGN_CENTER;
                 timestampParagraph.SpacingAfter = 15f;
                 document.Add(timestampParagraph);

@@ -1,18 +1,47 @@
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
-using System.Globalization;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts CSV data to XML. Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class CsvToXmlConverter : IConverter<CsvData, string>
 {
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Creates a converter that stamps "generated" times with the system clock (UTC).</summary>
+    public CsvToXmlConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal CsvToXmlConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
+    /// <summary>Layout of each CSV row in the XML output (the "format" option).</summary>
     public enum XmlOutputFormat
     {
+        /// <summary>One child element per column.</summary>
         Elements,
+        /// <summary>One attribute per column on the row element.</summary>
         Attributes,
+        /// <summary>
+        /// Attributes for columns whose values are all short (up to 80 characters), single-line and free of markup;
+        /// child elements for the other columns.
+        /// </summary>
         Mixed,
+        /// <summary>
+        /// Each row becomes a <c>record</c> element with one child element per non-empty column; rows can be sorted
+        /// with the <c>sortRows</c>/<c>sortByColumn</c> options.
+        /// </summary>
         Hierarchical
     }
 
@@ -25,6 +54,14 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         SnakeCase
     }
 
+    /// <summary>Converts <paramref name="input"/> to XML.</summary>
+    /// <param name="input">The CSV data; it needs at least one header.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.XmlConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The XML text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public string Convert(CsvData input, object? options = null)
     {
         if (input?.Headers == null || input.Rows == null)
@@ -41,14 +78,15 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         bool useCData = true;
         string rootElementName = "root";
         string rowElementName = "row";
-        bool includeTimestamp = true;
+        bool includeTimestamp = false;
+        bool includeMetadata = false;
         bool includeRowNumbers = false;
         bool validateXmlNames = true;
         XmlNamingConvention namingConvention = XmlNamingConvention.Original;
         bool addXmlDeclaration = true;
         string xmlVersion = "1.0";
         string encoding = "UTF-8";
-        bool addComments = true;
+        bool addComments = false;
         bool preserveWhitespace = false;
         bool convertDataTypes = false;
         Dictionary<string, string>? customNamespaces = null;
@@ -60,7 +98,12 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
 
         if (options is Dictionary<string, object> optionsDict)
         {
-            if (optionsDict.TryGetValue("format", out var format) && format is XmlOutputFormat fmt)
+            if (OptionReader.TryGetEnum(optionsDict, "outputFormat", out XmlOutputFormat namedFormat))
+            {
+                outputFormat = namedFormat;
+            }
+
+            if (OptionReader.TryGetEnum(optionsDict, "format", out XmlOutputFormat fmt))
             {
                 outputFormat = fmt;
             }
@@ -95,10 +138,14 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
                 validateXmlNames = validateValue;
             }
 
-            if (optionsDict.TryGetValue("namingConvention", out var naming) &&
-                naming is XmlNamingConvention namingValue)
+            if (OptionReader.TryGetEnum(optionsDict, "namingConvention", out XmlNamingConvention namingValue))
             {
                 namingConvention = namingValue;
+            }
+
+            if (optionsDict.TryGetValue("includeMetadata", out var metadata) && metadata is bool metadataValue)
+            {
+                includeMetadata = metadataValue;
             }
 
             if (optionsDict.TryGetValue("addXmlDeclaration", out var declaration) &&
@@ -187,15 +234,23 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
             }
         }
 
-/*
         if (includeTimestamp)
         {
-            rootElement.SetAttributeValue("generated", DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"));
+            rootElement.SetAttributeValue("generated", GeneratedTimestamp.ForData(_timeProvider));
         }
 
-        rootElement.SetAttributeValue("totalRows", input.Rows.Count);
-        rootElement.SetAttributeValue("totalColumns", input.Headers.Length);
-*/
+        if (includeMetadata)
+        {
+            rootElement.SetAttributeValue("totalRows", input.Rows.Count);
+            rootElement.SetAttributeValue("totalColumns", input.Headers.Length);
+        }
+
+        if (addComments)
+        {
+            doc.Add(new XComment(string.Create(CultureInfo.InvariantCulture,
+                $" Converted from CSV by FileConversionLibrary: {input.Rows.Count} rows, {input.Headers.Length} columns ")));
+        }
+
         doc.Add(rootElement);
 
         if (groupByColumn && !string.IsNullOrEmpty(groupByColumnName))
@@ -312,7 +367,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
                 }
                 else
                 {
-                    fieldElement.SetValue(processedValue?.ToString() ?? string.Empty);
+                    fieldElement.SetValue(ValueParser.Format(processedValue));
                 }
 
                 if (convertDataTypes && processedValue != null)
@@ -393,7 +448,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
                 var processedValue = ProcessFieldValue(value, convertDataTypes);
                 rowElement.SetAttributeValue(
                     SanitizeXmlElementName(header, validateXmlNames, namingConvention),
-                    EscapeXmlAttributeValue(processedValue?.ToString() ?? string.Empty)
+                    EscapeXmlAttributeValue(ValueParser.Format(processedValue))
                 );
             }
         }
@@ -424,7 +479,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
                 }
                 else
                 {
-                    fieldElement.SetValue(processedValue?.ToString() ?? string.Empty);
+                    fieldElement.SetValue(ValueParser.Format(processedValue));
                 }
 
                 if (convertDataTypes && processedValue != null)
@@ -502,22 +557,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         if (!convertDataTypes || string.IsNullOrEmpty(value))
             return value;
 
-        if (int.TryParse(value, out var intValue))
-            return intValue;
-
-        if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var doubleValue))
-            return doubleValue;
-
-        if (decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var decimalValue))
-            return decimalValue;
-
-        if (DateTime.TryParse(value, out var dateValue))
-            return dateValue;
-
-        if (bool.TryParse(value, out var boolValue))
-            return boolValue;
-
-        return value;
+        return ValueParser.Parse(value);
     }
 
     private static string GetDataType(object value)
@@ -525,6 +565,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         return value switch
         {
             int => "int",
+            long => "long",
             double => "double",
             decimal => "decimal",
             DateTime => "datetime",

@@ -40,6 +40,8 @@
 *.gz     binary
 *.nupkg  binary
 *.snupkg binary
+*.ttf    binary
+*.otf    binary
 *.dll    binary
 *.exe    binary
 *.pdb    binary
