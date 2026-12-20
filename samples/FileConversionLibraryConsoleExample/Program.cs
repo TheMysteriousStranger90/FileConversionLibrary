@@ -1,200 +1,152 @@
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 using FileConversionLibrary;
+using FileConversionLibrary.Exceptions;
 using FileConversionLibrary.Models;
 using FileConversionLibrary.Models.Options;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace FileConversionLibraryConsoleExample;
 
 /// <summary>
-/// Demonstrates the capabilities of FileConversionLibrary with comprehensive examples
-/// of file, stream, and in-memory conversion APIs.
+/// Demonstrates FileConversionLibrary: file, stream and in-memory conversions, options and the 1.9 additions.
+/// Run with <c>--all</c> to execute every demo without prompts, and <c>--output &lt;folder&gt;</c> to choose where the
+/// files go (default: ./sample-output). <c>--font &lt;path.ttf&gt;</c> sets the Unicode font for the PDF demo.
 /// </summary>
-sealed class Program
+internal static class Program
 {
-    private static readonly FileConverter _converter = new();
-    private static readonly string _desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+    private static FileConverter _converter = null!;
+    private static string _outputPath = null!;
+    private static string? _fontPath;
 
-    static async Task Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        Console.WriteLine("╔═══════════════════════════════════════════════════════════╗");
-        Console.WriteLine("║     FileConversionLibrary - Demonstration Console        ║");
-        Console.WriteLine("║              .NET 9 | v1.8.0                              ║");
-        Console.WriteLine("╚═══════════════════════════════════════════════════════════╝\n");
+        _outputPath = Path.GetFullPath(ArgumentValue(args, "--output") ?? "sample-output");
+        _fontPath = ArgumentValue(args, "--font") ?? FindSystemUnicodeFont();
+        Directory.CreateDirectory(_outputPath);
+
+        // The recommended setup since 1.9: register the converter once and inject it.
+        using var services = new ServiceCollection().AddFileConverter().BuildServiceProvider();
+        _converter = services.GetRequiredService<FileConverter>();
+
+        Console.WriteLine("FileConversionLibrary 1.9 demo (.NET 10)");
+        Console.WriteLine($"Output folder: {_outputPath}\n");
 
         try
         {
-            await RunInteractiveDemo();
-
-            Console.ForegroundColor = ConsoleColor.Green;
-            Console.WriteLine("\n✓ All demonstrations completed successfully!");
-            Console.ResetColor();
-        }
-        catch (Exception ex)
-        {
-            Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine($"\n✗ Error: {ex.Message}");
-            Console.ResetColor();
-
-            if (args.Contains("--verbose"))
+            if (args.Contains("--all"))
             {
-                Console.WriteLine($"\nStack trace:\n{ex.StackTrace}");
+                await RunAllAsync();
             }
-        }
+            else
+            {
+                await RunInteractiveAsync();
+            }
 
-        Console.WriteLine("\nPress any key to exit...");
-        Console.ReadKey();
+            Console.WriteLine("\nAll selected demos completed.");
+            return 0;
+        }
+        catch (Exception ex) when (ex is FileConversionException or ArgumentException or IOException)
+        {
+            Console.Error.WriteLine($"\nError: {ex.Message}");
+            if (ex.InnerException != null)
+            {
+                Console.Error.WriteLine($"Cause: {ex.InnerException.Message}");
+            }
+
+            return 1;
+        }
     }
 
-    static async Task RunInteractiveDemo()
+    private static async Task RunAllAsync()
+    {
+        await DemoFileConversionsAsync();
+        await DemoStreamConversionsAsync();
+        DemoInMemoryConversions();
+        await DemoAdvancedOptionsAsync();
+        await DemoNewIn19Async();
+    }
+
+    private static async Task RunInteractiveAsync()
     {
         while (true)
         {
-            DisplayMenu();
-            var choice = Console.ReadLine()?.Trim();
+            Console.WriteLine("\n1. File-to-file conversions");
+            Console.WriteLine("2. Stream conversions");
+            Console.WriteLine("3. In-memory conversions");
+            Console.WriteLine("4. Advanced options");
+            Console.WriteLine("5. New in 1.9 (cancellation, Unicode PDF, culture-safe values)");
+            Console.WriteLine("6. Exit");
+            Console.Write("Your choice: ");
 
-            switch (choice)
+            switch (Console.ReadLine()?.Trim())
             {
-                case "1":
-                    await DemoFileConversions();
-                    break;
-                case "2":
-                    await DemoStreamConversions();
-                    break;
-                case "3":
-                    DemoInMemoryConversions();
-                    break;
-                case "4":
-                    await DemoAdvancedOptions();
-                    break;
-                case "5":
-                    return;
-                default:
-                    Console.WriteLine("Invalid choice. Please try again.\n");
-                    break;
+                case "1": await DemoFileConversionsAsync(); break;
+                case "2": await DemoStreamConversionsAsync(); break;
+                case "3": DemoInMemoryConversions(); break;
+                case "4": await DemoAdvancedOptionsAsync(); break;
+                case "5": await DemoNewIn19Async(); break;
+                case "6" or null: return;
+                default: Console.WriteLine("Unknown choice."); break;
             }
         }
     }
 
-    static void DisplayMenu()
+    private static string Out(string fileName) => Path.Combine(_outputPath, fileName);
+
+    private static async Task DemoFileConversionsAsync()
     {
-        Console.WriteLine("\n┌─────────────────────────────────────────┐");
-        Console.WriteLine("│           Select Demo Type              │");
-        Console.WriteLine("├─────────────────────────────────────────┤");
-        Console.WriteLine("│  1. File-to-File Conversions            │");
-        Console.WriteLine("│  2. Stream-based Conversions            │");
-        Console.WriteLine("│  3. In-Memory Conversions               │");
-        Console.WriteLine("│  4. Advanced Options Examples           │");
-        Console.WriteLine("│  5. Exit                                │");
-        Console.WriteLine("└─────────────────────────────────────────┘");
-        Console.Write("\nYour choice: ");
+        Section("File-to-file conversions");
+        var (csvPath, xmlPath) = await EnsureSampleFilesAsync();
+
+        await LogAsync("CSV -> JSON", () => _converter.ConvertCsvToJsonAsync(csvPath, Out("csv.json")));
+        await LogAsync("CSV -> PDF", () => _converter.ConvertCsvToPdfAsync(csvPath, Out("csv.pdf")));
+        await LogAsync("CSV -> Word", () => _converter.ConvertCsvToWordAsync(csvPath, Out("csv.docx")));
+        await LogAsync("CSV -> XML", () => _converter.ConvertCsvToXmlAsync(csvPath, Out("csv.xml")));
+        await LogAsync("CSV -> YAML", () => _converter.ConvertCsvToYamlAsync(csvPath, Out("csv.yaml")));
+        await LogAsync("XML -> CSV", () => _converter.ConvertXmlToCsvAsync(xmlPath, Out("xml.csv")));
+        await LogAsync("XML -> JSON", () => _converter.ConvertXmlToJsonAsync(xmlPath, Out("xml.json")));
+        await LogAsync("XML -> PDF", () => _converter.ConvertXmlToPdfAsync(xmlPath, Out("xml.pdf")));
+        await LogAsync("XML -> Word", () => _converter.ConvertXmlToWordAsync(xmlPath, Out("xml.docx")));
+        await LogAsync("XML -> YAML", () => _converter.ConvertXmlToYamlAsync(xmlPath, Out("xml.yaml")));
     }
 
-    static async Task DemoFileConversions()
+    private static async Task DemoStreamConversionsAsync()
     {
-        Console.WriteLine("\n📁 File-to-File Conversions\n" + new string('─', 50));
+        Section("Stream conversions");
+        var (csvPath, _) = await EnsureSampleFilesAsync();
 
-        var csvPath = Path.Combine(_desktopPath, "sample.csv");
-        var xmlPath = Path.Combine(_desktopPath, "sample.xml");
-
-        // Create sample files if they don't exist
-        await EnsureSampleFiles(csvPath, xmlPath);
-
-        // CSV Conversions
-        await ConvertWithLog("CSV → JSON", () =>
-            _converter.ConvertCsvToJsonAsync(csvPath, Path.Combine(_desktopPath, "output-from-csv.json")));
-
-        await ConvertWithLog("CSV → PDF", () =>
-            _converter.ConvertCsvToPdfAsync(csvPath, Path.Combine(_desktopPath, "output-from-csv.pdf")));
-
-        await ConvertWithLog("CSV → Word", () =>
-            _converter.ConvertCsvToWordAsync(csvPath, Path.Combine(_desktopPath, "output-from-csv.docx")));
-
-        await ConvertWithLog("CSV → XML", () =>
-            _converter.ConvertCsvToXmlAsync(csvPath, Path.Combine(_desktopPath, "output-from-csv.xml")));
-
-        await ConvertWithLog("CSV → YAML", () =>
-            _converter.ConvertCsvToYamlAsync(csvPath, Path.Combine(_desktopPath, "output-from-csv.yaml")));
-
-        // XML Conversions
-        await ConvertWithLog("XML → CSV", () =>
-            _converter.ConvertXmlToCsvAsync(xmlPath, Path.Combine(_desktopPath, "output-from-xml.csv")));
-
-        await ConvertWithLog("XML → JSON", () =>
-            _converter.ConvertXmlToJsonAsync(xmlPath, Path.Combine(_desktopPath, "output-from-xml.json")));
-
-        await ConvertWithLog("XML → PDF", () =>
-            _converter.ConvertXmlToPdfAsync(xmlPath, Path.Combine(_desktopPath, "output-from-xml.pdf")));
-
-        await ConvertWithLog("XML → Word", () =>
-            _converter.ConvertXmlToWordAsync(xmlPath, Path.Combine(_desktopPath, "output-from-xml.docx")));
-
-        await ConvertWithLog("XML → YAML", () =>
-            _converter.ConvertXmlToYamlAsync(xmlPath, Path.Combine(_desktopPath, "output-from-xml.yaml")));
-
-        Console.WriteLine($"\n✓ All files saved to: {_desktopPath}");
-    }
-
-    static async Task DemoStreamConversions()
-    {
-        Console.WriteLine("\n🌊 Stream-based Conversions\n" + new string('─', 50));
-
-        var csvPath = Path.Combine(_desktopPath, "sample.csv");
-        await EnsureSampleFiles(csvPath, "");
-
-        // Stream to String (for text formats: JSON, YAML, XML)
-        using (var inputStream = File.OpenRead(csvPath))
+        await using (var input = File.OpenRead(csvPath))
         {
-            var jsonOptions = new JsonConversionOptions
-            {
-                SourceFormat = "csv",
-                TargetFormat = "json",
-                UseIndentation = true
-            };
-
-            var jsonResult = await _converter.ConvertStreamToStringAsync(inputStream, jsonOptions);
-            await File.WriteAllTextAsync(Path.Combine(_desktopPath, "stream-output.json"), jsonResult);
-            Console.WriteLine("✓ CSV → JSON (via stream)");
+            var json = await _converter.ConvertStreamToStringAsync(input,
+                new JsonConversionOptions { SourceFormat = "csv", TargetFormat = "json" });
+            await File.WriteAllTextAsync(Out("stream.json"), json);
+            Console.WriteLine("  ok  CSV stream -> JSON text");
         }
 
-        // Stream to Bytes (for binary formats: PDF, Word)
-        using (var inputStream = File.OpenRead(csvPath))
+        await using (var input = File.OpenRead(csvPath))
         {
-            var pdfOptions = new PdfConversionOptions
-            {
-                SourceFormat = "csv",
-                TargetFormat = "pdf",
-                Title = "Stream Demo Report"
-            };
-
-            var pdfBytes = await _converter.ConvertStreamToBytesAsync(inputStream, pdfOptions);
-            await File.WriteAllBytesAsync(Path.Combine(_desktopPath, "stream-output.pdf"), pdfBytes);
-            Console.WriteLine("✓ CSV → PDF (via stream)");
+            var pdf = await _converter.ConvertStreamToBytesAsync(input,
+                new PdfConversionOptions { SourceFormat = "csv", TargetFormat = "pdf", Title = "Stream Demo Report" });
+            await File.WriteAllBytesAsync(Out("stream.pdf"), pdf);
+            Console.WriteLine("  ok  CSV stream -> PDF bytes");
         }
 
-        // Stream to Stream
-        using (var inputStream = File.OpenRead(csvPath))
+        await using (var input = File.OpenRead(csvPath))
         {
-            var xmlOptions = new XmlConversionOptions
-            {
-                SourceFormat = "csv",
-                TargetFormat = "xml",
-                UseCData = true
-            };
-
-            using var outputStream = await _converter.ConvertStreamAsync(inputStream, xmlOptions);
-            using var fileStream = File.Create(Path.Combine(_desktopPath, "stream-output.xml"));
-            await outputStream.CopyToAsync(fileStream);
-            Console.WriteLine("✓ CSV → XML (stream-to-stream)");
+            await using var output = await _converter.ConvertStreamAsync(input,
+                new XmlConversionOptions { SourceFormat = "csv", TargetFormat = "xml" });
+            await using var file = File.Create(Out("stream.xml"));
+            await output.CopyToAsync(file);
+            Console.WriteLine("  ok  CSV stream -> XML stream");
         }
     }
 
-    static void DemoInMemoryConversions()
+    private static void DemoInMemoryConversions()
     {
-        Console.WriteLine("\n💾 In-Memory Conversions\n" + new string('─', 50));
-
-        // Create sample data in memory
+        Section("In-memory conversions");
         var csvData = new CsvData
         {
             Headers = ["ID", "Product", "Price", "Stock"],
@@ -206,148 +158,147 @@ sealed class Program
             ]
         };
 
-        // Convert CsvData to JSON
-        var jsonResult = _converter.ConvertCsvToJson(csvData);
-        File.WriteAllText(Path.Combine(_desktopPath, "memory-output.json"), jsonResult);
-        Console.WriteLine("✓ CsvData → JSON");
+        File.WriteAllText(Out("memory.json"), _converter.ConvertCsvToJson(csvData));
+        Console.WriteLine("  ok  CsvData -> JSON");
+        File.WriteAllText(Out("memory.xml"), _converter.ConvertCsvToXml(csvData));
+        Console.WriteLine("  ok  CsvData -> XML");
 
-        // Convert CsvData to XML
-        var xmlResult = _converter.ConvertCsvToXml(csvData);
-        File.WriteAllText(Path.Combine(_desktopPath, "memory-output.xml"), xmlResult);
-        Console.WriteLine("✓ CsvData → XML");
-
-        // Create XmlData in memory
-        var xmlDoc = XDocument.Parse(@"
-            <Products>
-                <Product id=""1"">
-                    <Name>Monitor</Name>
-                    <Price>299.99</Price>
-                </Product>
-                <Product id=""2"">
-                    <Name>Webcam</Name>
-                    <Price>89.99</Price>
-                </Product>
-            </Products>");
-
-        var xmlData = new XmlData { Document = xmlDoc };
-
-        // Convert XmlData to JSON
-        var xmlToJsonResult = _converter.ConvertXmlToJson(xmlData);
-        File.WriteAllText(Path.Combine(_desktopPath, "memory-xml-output.json"), xmlToJsonResult);
-        Console.WriteLine("✓ XmlData → JSON");
-
-        // Convert XmlData to CSV
-        var xmlToCsvResult = _converter.ConvertXmlToCsv(xmlData);
-        File.WriteAllText(Path.Combine(_desktopPath, "memory-xml-output.csv"), xmlToCsvResult);
-        Console.WriteLine("✓ XmlData → CSV");
+        var xmlData = new XmlData
+        {
+            Document = XDocument.Parse(
+                "<Products><Product id=\"1\"><Name>Monitor</Name><Price>299.99</Price></Product>" +
+                "<Product id=\"2\"><Name>Webcam</Name><Price>89.99</Price></Product></Products>")
+        };
+        File.WriteAllText(Out("memory-xml.json"), _converter.ConvertXmlToJson(xmlData));
+        Console.WriteLine("  ok  XmlData -> JSON");
+        File.WriteAllText(Out("memory-xml.csv"), _converter.ConvertXmlToCsv(xmlData));
+        Console.WriteLine("  ok  XmlData -> CSV");
     }
 
-    static async Task DemoAdvancedOptions()
+    private static async Task DemoAdvancedOptionsAsync()
     {
-        Console.WriteLine("\n⚙️  Advanced Options Examples\n" + new string('─', 50));
+        Section("Advanced options");
+        var (csvPath, xmlPath) = await EnsureSampleFilesAsync();
 
-        var csvPath = Path.Combine(_desktopPath, "sample.csv");
-        await EnsureSampleFiles(csvPath, "");
+        await LogAsync("PDF: landscape, row numbers, alternate rows", () => _converter.ConvertCsvToPdfAsync(
+            csvPath, Out("advanced.pdf"),
+            new PdfConversionOptions { Title = "Staff", LandscapeOrientation = true, IncludeRowNumbers = true, AlternateRowColors = true }));
 
-        // JSON with custom options
-        var jsonOptions = new JsonConversionOptions
-        {
-            SourceFormat = "csv",
-            TargetFormat = "json",
-            UseIndentation = true,
-            ConvertValues = true
-        };
-        using (var input = File.OpenRead(csvPath))
-        {
-            var result = await _converter.ConvertStreamToStringAsync(input, jsonOptions);
-            await File.WriteAllTextAsync(Path.Combine(_desktopPath, "advanced-json.json"), result);
-        }
+        await LogAsync("Word: statistics and landscape page", () => _converter.ConvertCsvToWordAsync(
+            csvPath, Out("advanced.docx"),
+            new WordConversionOptions { Title = "Staff", PageOrientation = "Landscape", IncludeStatistics = true }));
 
-        Console.WriteLine("✓ JSON with type conversion and indentation");
+        await LogAsync("XML: attributes, camelCase names, metadata", () => _converter.ConvertCsvToXmlAsync(
+            csvPath, Out("advanced.xml"),
+            new XmlConversionOptions { OutputFormat = "Attributes", NamingConvention = "CamelCase", IncludeMetadata = true }));
 
-        // PDF with custom options
-        var pdfOptions = new PdfConversionOptions
-        {
-            SourceFormat = "csv",
-            TargetFormat = "pdf",
-            Title = "Advanced PDF Report",
-            FontSize = 12,
-            LandscapeOrientation = true
-        };
-        using (var input = File.OpenRead(csvPath))
-        {
-            input.Position = 0;
-            var result = await _converter.ConvertStreamToBytesAsync(input, pdfOptions);
-            await File.WriteAllBytesAsync(Path.Combine(_desktopPath, "advanced.pdf"), result);
-        }
+        await LogAsync("YAML: dictionary structure, snake_case keys", () => _converter.ConvertCsvToYamlAsync(
+            csvPath, Out("advanced.yaml"),
+            new YamlConversionOptions { Structure = "Dictionary", NamingConvention = "SnakeCase" }));
 
-        Console.WriteLine("✓ PDF with landscape orientation and custom font");
+        await LogAsync("JSON: grouped by department", () => _converter.ConvertCsvToJsonAsync(
+            csvPath, Out("advanced.json"),
+            new JsonConversionOptions { GroupByColumn = true, GroupByColumnName = "Department" }));
 
-        // Word with custom options
-        var wordOptions = new WordConversionOptions
-        {
-            SourceFormat = "csv",
-            TargetFormat = "word",
-            UseTable = true,
-            AddHeaderRow = true
-        };
-        using (var input = File.OpenRead(csvPath))
-        {
-            input.Position = 0;
-            var result = await _converter.ConvertStreamToBytesAsync(input, wordOptions);
-            await File.WriteAllBytesAsync(Path.Combine(_desktopPath, "advanced.docx"), result);
-        }
-
-        Console.WriteLine("✓ Word document with table format");
+        await LogAsync("XML -> YAML: sorted camelCase keys, indent 4", () => _converter.ConvertXmlToYamlAsync(
+            xmlPath, Out("advanced-xml.yaml"),
+            new YamlConversionOptions { NamingConvention = "CamelCase", SortKeys = true, IndentSize = 4 }));
     }
 
-    static async Task EnsureSampleFiles(string csvPath, string xmlPath)
+    private static async Task DemoNewIn19Async()
     {
-        // Create sample CSV
+        Section("New in 1.9");
+        var (csvPath, _) = await EnsureSampleFilesAsync();
+
+        // Cancellation: every async method has an overload with a CancellationToken.
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
+        {
+            await _converter.ConvertCsvToJsonAsync(csvPath, Out("cancellable.json"), null, timeout.Token);
+            Console.WriteLine("  ok  CancellationToken overloads (and atomic output files)");
+        }
+
+        // Values are parsed culture-invariantly: "1.5" stays a number on any machine.
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU");
+        try
+        {
+            var json = _converter.ConvertCsvToJson(new CsvData { Headers = ["version", "zip"], Rows = [["1.5", "01234"]] });
+            Console.WriteLine($"  ok  culture-safe values under ru-RU: {json.ReplaceLineEndings(" ")}");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
+
+        // Unicode PDF: the standard PDF fonts have no Cyrillic, Greek or CJK glyphs; FontPath embeds one that has.
+        if (_fontPath is null)
+        {
+            Console.WriteLine("  --  Unicode PDF skipped: pass --font <path.ttf> (no system font found)");
+            return;
+        }
+
+        var cyrillic = new CsvData { Headers = ["Ім'я", "Місто"], Rows = [["Олена", "Київ"], ["Тарас", "Львів"]] };
+        await File.WriteAllBytesAsync(Out("unicode.pdf"), _converter.ConvertCsvToPdf(cyrillic,
+            new PdfConversionOptions { Title = "Звіт", FontPath = _fontPath }));
+        Console.WriteLine($"  ok  Unicode PDF with {Path.GetFileName(_fontPath)}");
+    }
+
+    private static async Task<(string Csv, string Xml)> EnsureSampleFilesAsync()
+    {
+        var csvPath = Out("sample.csv");
+        var xmlPath = Out("sample.xml");
+
         if (!File.Exists(csvPath))
         {
-            var csvContent = @"ID,Name,Age,City,Department,Salary
-1,John Doe,28,New York,Engineering,75000
-2,Jane Smith,32,London,Marketing,82000
-3,Bob Johnson,45,Tokyo,Sales,95000
-4,Alice Brown,29,Berlin,HR,68000";
-            await File.WriteAllTextAsync(csvPath, csvContent);
+            await File.WriteAllTextAsync(csvPath, """
+                ID,Name,Age,City,Department,Salary
+                1,John Doe,28,New York,Engineering,75000
+                2,Jane Smith,32,London,Marketing,82000.50
+                3,Bob Johnson,45,Tokyo,Sales,95000
+                4,Alice Brown,29,Berlin,Engineering,68000
+                """);
         }
 
-        // Create sample XML
-        if (!string.IsNullOrEmpty(xmlPath) && !File.Exists(xmlPath))
+        if (!File.Exists(xmlPath))
         {
-            var xmlContent = @"<?xml version=""1.0"" encoding=""utf-8""?>
-<Employees>
-    <Employee id=""1"">
-        <Name>John Doe</Name>
-        <Age>28</Age>
-        <City>New York</City>
-        <Department>Engineering</Department>
-        <Salary>75000</Salary>
-    </Employee>
-    <Employee id=""2"">
-        <Name>Jane Smith</Name>
-        <Age>32</Age>
-        <City>London</City>
-        <Department>Marketing</Department>
-        <Salary>82000</Salary>
-    </Employee>
-</Employees>";
-            await File.WriteAllTextAsync(xmlPath, xmlContent);
+            await File.WriteAllTextAsync(xmlPath, """
+                <?xml version="1.0" encoding="utf-8"?>
+                <Employees>
+                  <Employee id="1"><Name>John Doe</Name><Age>28</Age><City>New York</City></Employee>
+                  <Employee id="2"><Name>Jane Smith</Name><Age>32</Age><City>London</City></Employee>
+                </Employees>
+                """);
         }
+
+        return (csvPath, xmlPath);
     }
 
-    static async Task ConvertWithLog(string description, Func<Task> conversionAction)
+    private static async Task LogAsync(string description, Func<Task> conversion)
     {
         try
         {
-            await conversionAction();
-            Console.WriteLine($"✓ {description}");
+            await conversion();
+            Console.WriteLine($"  ok  {description}");
         }
-        catch (Exception ex)
+        catch (FileConversionException ex)
         {
-            Console.WriteLine($"✗ {description} - Error: {ex.Message}");
+            Console.WriteLine($"  !!  {description}: {ex.InnerException?.Message ?? ex.Message}");
         }
     }
+
+    private static void Section(string title) => Console.WriteLine($"\n== {title} ==");
+
+    private static string? ArgumentValue(string[] args, string name)
+    {
+        var index = Array.IndexOf(args, name);
+        return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+    }
+
+    private static string? FindSystemUnicodeFont() =>
+        new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf"),
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/System/Library/Fonts/Supplemental/Arial.ttf"
+        }.FirstOrDefault(File.Exists);
 }

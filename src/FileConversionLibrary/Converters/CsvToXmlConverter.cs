@@ -33,9 +33,15 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         Elements,
         /// <summary>One attribute per column on the row element.</summary>
         Attributes,
-        /// <summary>Attributes for short values, child elements for long or multi-line values.</summary>
+        /// <summary>
+        /// Attributes for columns whose values are all short (up to 80 characters), single-line and free of markup;
+        /// child elements for the other columns.
+        /// </summary>
         Mixed,
-        /// <summary>Values nested by column instead of by row.</summary>
+        /// <summary>
+        /// Each row becomes a <c>record</c> element with one child element per non-empty column; rows can be sorted
+        /// with the <c>sortRows</c>/<c>sortByColumn</c> options.
+        /// </summary>
         Hierarchical
     }
 

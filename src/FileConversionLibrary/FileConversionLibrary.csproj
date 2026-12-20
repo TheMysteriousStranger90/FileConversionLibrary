@@ -7,15 +7,17 @@
     <Version>1.9.0</Version>
     <Title>FileConversionLibrary</Title>
     <Authors>Bohdan Harabadzhyu</Authors>
-    <Description>FileConversionLibrary is a .NET library for converting files between different formats.
-      It supports converting CSV files to XML, PDF, Word, JSON, and YAML formats, as well as converting XML files to CSV, PDF, Word, JSON, and YAML formats.
-      The library provides asynchronous methods for all conversions and includes comprehensive error handling.
-    </Description>
+    <Description>Converts CSV and XML to JSON, PDF, Word (.docx), XML, YAML and CSV on .NET 10 - from files, streams or in-memory data, with typed options for every format, CancellationToken support, culture-invariant value parsing, Unicode PDF fonts and dependency injection registration.</Description>
     <RepositoryUrl>https://github.com/TheMysteriousStranger90/FileConversionLibrary</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/TheMysteriousStranger90/FileConversionLibrary</PackageProjectUrl>
-    <PackageTags>file-conversion;csv;xml;json;pdf;word;yaml;dotnet</PackageTags>
-    <PackageReleaseNotes>Version 1.8.0: Migrated to .NET 9. Restructured into src/tests/samples layout. Central Package Management. Latest code analysis and code style enforcement. Improved null safety and ConfigureAwait correctness.</PackageReleaseNotes>
+    <PackageTags>file-conversion;csv;xml;json;pdf;word;docx;yaml;converter;dotnet;net10</PackageTags>
+    <PackageReleaseNotes>Version 1.9.0
+Platform: targets net10.0 only (net8/net9 consumers stay on 1.8.x). Symbol package (.snupkg), Source Link, XML documentation, package validation against 1.8.0.
+New: CancellationToken overloads for all async FileConverter methods; services.AddFileConverter() for dependency injection; PdfConversionOptions.FontPath for Unicode text (Cyrillic, Greek, CJK) in PDF.
+Fixed: numeric text such as "1.5" or "12.03" was turned into dates and decimals were written with the machine's decimal separator - value parsing and formatting are now culture-invariant, leading-zero codes and long IDs stay text; typed options that were silently ignored now work (XML/YAML naming and structure, XML to PDF/Word title and layout, XML to YAML options) and invalid values throw ArgumentException; XML to JSON no longer leaks an internal CDATA marker; .docx output is valid against the Office Open XML schema; stream conversions work with non-seekable streams, honour the XML declaration encoding and no longer use temporary files; output files are written atomically.
+Security: XML with a DTD is rejected (XXE and entity-expansion protection); the fallback parser uses regex timeouts.
+Behaviour changes: no console output by default (pass ConsoleExceptionHandler to restore it); the exception handler is notified once per failure and never for successful recovery; "generated" timestamps are UTC; YamlConversionOptions.IncludeMetadata and WordConversionOptions.IncludeStatistics default to false (those blocks were never written before); FileConverter.GetInstance() is obsolete.</PackageReleaseNotes>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>

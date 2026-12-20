@@ -47,3 +47,6 @@ coverage/
 fix_*.py
 update_*.py
 *.bak
+
+## Sample app output (dotnet run --project samples/FileConversionLibraryConsoleExample)
+sample-output/

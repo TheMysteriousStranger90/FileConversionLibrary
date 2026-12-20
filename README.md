@@ -1,144 +1,203 @@
 # File Conversion Library
 
-![File Conversion Library Showcase](Screenshots/Screen1.png)
+[![CI](https://github.com/TheMysteriousStranger90/FileConversionLibrary/actions/workflows/ci.yml/badge.svg)](https://github.com/TheMysteriousStranger90/FileConversionLibrary/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/FileConversionLibrary.svg)](https://www.nuget.org/packages/FileConversionLibrary/)
 
-A .NET library for converting CSV and XML files to various formats including XML, PDF, Word, JSON, and YAML. Now with
-enhanced Stream API and In-Memory conversion capabilities!
+![File Conversion Library Showcase](https://raw.githubusercontent.com/TheMysteriousStranger90/FileConversionLibrary/master/Screenshots/Screen1.png)
 
-## Key Features
+A .NET library that converts **CSV** and **XML** to **JSON, PDF, Word (.docx), XML, YAML and CSV** — from files,
+streams or in-memory data, with typed options for every format.
 
-- **Unified API**: A consistent and predictable API across file, stream, and in-memory conversions using strongly-typed
-  options classes.
-- **Robust Parsing**: Advanced heuristics to reliably parse complex and real-world CSV and XML files.
-- **Multiple Conversion Modes**:
-    - **File-Based**: Convert files directly from disk.
-    - **Stream-Based**: For web applications, microservices, and data pipelines.
-    - **In-Memory**: High-performance, low-overhead conversions on data objects.
-- **Extensive Customization**: Fine-tune every aspect of the output with detailed, format-specific options.
+## What's new in 1.9
 
-## Usage
+- **.NET 10** (`net10.0`). Projects on .NET 8/9 keep using 1.8.x.
+- **`CancellationToken`** overloads for every async method; output files are written atomically.
+- **Dependency injection**: `services.AddFileConverter()`.
+- **Unicode PDF**: `PdfConversionOptions.FontPath` embeds a TrueType/OpenType font, so Cyrillic, Greek, CJK, … text
+  is kept.
+- **Correct data**: values are parsed culture-invariantly — `"1.5"` is a number on every machine, never a date;
+  `"007"` and long IDs stay text.
+- **Every typed option works** for every conversion it applies to; unknown values throw `ArgumentException`.
+- **Security**: XML with a DTD is rejected (XXE and entity-expansion protection).
+- **Streams**: forward-only streams (HTTP request bodies) work; nothing is written to temporary files.
+- **No console output** from the library; failures surface as exceptions (and, if you want, an `IExceptionHandler`).
+- Valid `.docx` (Office Open XML schema), XML docs / IntelliSense, symbol package and Source Link.
 
-### 1. File-Based Conversion
+See [Upgrading from 1.8](#upgrading-from-18) for behaviour changes.
 
-The most straightforward way to use the library. All methods now accept a dedicated options class for easy
-configuration.
+## Installation
 
-```csharp
-// Create a single instance of the converter
-var fileConverter = new FileConverter();
-
-// --- Example 1: CSV to PDF with custom options ---
-await fileConverter.ConvertCsvToPdfAsync(
-    "input.csv",
-    "output.pdf",
-    new PdfConversionOptions { Title = "Sales Report", AlternateRowColors = true }
-);
-
-// --- Example 2: XML to JSON with custom options ---
-await fileConverter.ConvertXmlToJsonAsync(
-    "input.xml",
-    "output.json",
-    new JsonConversionOptions { UseIndentation = true, ConvertValues = true }
-);
+```bash
+dotnet add package FileConversionLibrary
 ```
 
-### 2. Stream-Based Conversion
+Requires .NET 10.
 
-Perfect for web applications or data pipelines where you need to process data without saving it to disk.
+## Quick start
 
 ```csharp
-// Convert a CSV stream to a PDF byte array for an HTTP response
-[HttpPost("convert")]
-public async Task<IActionResult> ConvertFile(IFormFile file)
+// With dependency injection (ASP.NET Core, worker services, ...)
+builder.Services.AddFileConverter();
+
+public class ReportService(FileConverter converter)
 {
-    using var inputStream = file.OpenReadStream();
-    
-    var pdfBytes = await fileConverter.ConvertStreamToBytesAsync(inputStream, 
-        new PdfConversionOptions { 
-            SourceFormat = "csv", 
-            TargetFormat = "pdf",
-            Title = "Uploaded Report"
-        });
-    
-    return File(pdfBytes, "application/pdf", "converted_report.pdf");
+    public Task ExportAsync(CancellationToken ct) =>
+        converter.ConvertCsvToPdfAsync("sales.csv", "sales.pdf",
+            new PdfConversionOptions { Title = "Sales" }, ct);
+}
+
+// Without dependency injection
+var converter = new FileConverter();
+await converter.ConvertXmlToJsonAsync("input.xml", "output.json");
+```
+
+`FileConverter` is stateless and thread-safe: register it once (singleton) or keep one instance.
+
+## File conversions
+
+```csharp
+var converter = new FileConverter();
+
+await converter.ConvertCsvToJsonAsync("input.csv", "output.json",
+    new JsonConversionOptions { CreateNestedObjects = true }, cancellationToken);
+
+await converter.ConvertCsvToWordAsync("input.csv", "report.docx",
+    new WordConversionOptions { Title = "Report", PageOrientation = "Landscape", IncludeStatistics = true });
+
+await converter.ConvertXmlToCsvAsync("input.xml", "output.csv",
+    new CsvConversionOptions { Delimiter = ';' });
+```
+
+- Missing output folders are created. The output file is replaced only when the conversion succeeds.
+- The CSV delimiter (`,` `;` tab `|`) is detected from the first lines; UTF-8 with or without BOM is read.
+- The XML encoding comes from the BOM or the XML declaration.
+- Any failure throws `FileConversionException` with the original error as `InnerException`;
+  cancellation throws `OperationCanceledException`.
+
+## Stream conversions
+
+Pick source and target with `SourceFormat` / `TargetFormat` (`csv`, `xml` → `json`, `xml`, `yaml`, `csv`, `pdf`,
+`word`):
+
+```csharp
+[HttpPost("convert")]
+public async Task<IActionResult> Convert(IFormFile file, CancellationToken ct)
+{
+    await using var input = file.OpenReadStream();
+
+    var pdf = await converter.ConvertStreamToBytesAsync(input,
+        new PdfConversionOptions { SourceFormat = "csv", TargetFormat = "pdf", Title = "Uploaded report" }, ct);
+
+    return File(pdf, "application/pdf", "report.pdf");
 }
 ```
 
-### 3. In-Memory Conversion
+`ConvertStreamAsync` returns a stream, `ConvertStreamToBytesAsync` bytes, `ConvertStreamToStringAsync` text (JSON,
+XML, YAML, CSV). The input is read once — from the start if it can seek, from its current position otherwise —
+and left open.
 
-For maximum performance and flexibility, work directly with data objects.
-
-#### From CSV Data
-
-```csharp
-// 1. Create your CsvData object
-var csvData = new CsvData 
-{ 
-    Headers = new[] { "Name", "Age", "City" },
-    Rows = new List<string[]> 
-    {
-        new[] { "John Doe", "25", "New York" },
-        new[] { "Jane Smith", "30", "London" }
-    }
-};
-
-// 2. Convert it to any format with detailed options
-var wordBytes = fileConverter.ConvertCsvToWord(csvData, new WordConversionOptions 
-{ 
-    UseTable = true,
-    FontFamily = "Calibri",
-    AlternateRowColors = true
-});
-
-File.WriteAllBytes("in_memory_report.docx", wordBytes);
-```
-
-#### From XML Data
-
-The library supports two ways to provide in-memory XML data:
-
-- **For Table-Based Formats (CSV, PDF, Word):** Provide pre-parsed `Headers` and `Rows`.
-- **For Tree-Based Formats (JSON, YAML):** Provide the full `XDocument`.
+## In-memory conversions
 
 ```csharp
-// --- For Table-Based output (e.g., PDF) ---
-var xmlDataForTables = new XmlData
+var csv = new CsvData
 {
-    Headers = new[] { "Product", "Price", "Category" },
-    Rows = new List<string[]>
-    {
-        new[] { "Laptop", "999.99", "Electronics" },
-        new[] { "Book", "29.99", "Education" }
-    }
+    Headers = ["Name", "Age", "City"],
+    Rows = [["John Doe", "25", "New York"], ["Jane Smith", "30", "London"]]
 };
-var pdfBytes = fileConverter.ConvertXmlToPdf(xmlDataForTables, new PdfConversionOptions { Title = "Product Catalog" });
+byte[] docx = converter.ConvertCsvToWord(csv, new WordConversionOptions { AlternateRowColors = true });
 
-
-// --- For Tree-Based output (e.g., JSON) ---
-var xmlContent = @"<products><product><Name>Laptop</Name><Price>999.99</Price></product></products>";
-var xmlDataForTree = new XmlData { Document = XDocument.Parse(xmlContent) };
-
-var json = fileConverter.ConvertXmlToJson(xmlDataForTree, new JsonConversionOptions { UseIndentation = true });
+var xml = new XmlData { Document = XDocument.Parse("<products><product><name>Laptop</name></product></products>") };
+string json = converter.ConvertXmlToJson(xml);
 ```
 
-## Configuration Options
+For XML to PDF/Word tables, also fill `XmlData.Headers` and `XmlData.Rows` (the file reader does this for you);
+otherwise the document tree is rendered.
 
-Customize your output by passing an options object to any conversion method.
+## Unicode text in PDF
 
-- **`JsonConversionOptions`**: Control indentation, data type conversion, object nesting, and more.
-- **`PdfConversionOptions`**: Set titles, font sizes, page orientation, and row styling.
-- **`WordConversionOptions`**: Generate a table or hierarchical text, set fonts, and style rows.
-- **`XmlConversionOptions`**: Define output structure (elements vs. attributes), naming conventions, and metadata.
-- **`YamlConversionOptions`**: Choose data structure, naming conventions, and data type handling.
-- **`CsvConversionOptions`**: Specify delimiters, quoting behavior, and attribute handling for XML sources.
+The standard PDF fonts only cover Western European characters. Point `FontPath` to a font that has the scripts you
+need; it is embedded (subset) in the PDF:
+
+```csharp
+var pdf = converter.ConvertCsvToPdf(data, new PdfConversionOptions
+{
+    Title = "Звіт",
+    FontPath = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" // or C:\Windows\Fonts\arial.ttf, a bundled .ttf, ...
+});
+```
+
+## Options
+
+Every options class documents its defaults in IntelliSense. Enum-like options take strings, case-insensitive.
+
+| Options class | Main settings | Applies to |
+|---|---|---|
+| `JsonConversionOptions` | `ConvertValues`, `UseIndentation`, `GroupByColumn`/`GroupByColumnName`, `CreateNestedObjects`/`NestedSeparator`, `ConvertArrays`/`ArrayDelimiter`, `PreserveEmptyValues`, `DateFormat`, `IncludeRowNumbers` | CSV → JSON (all); XML → JSON (`ConvertValues`, `UseIndentation`) |
+| `PdfConversionOptions` | `Title`, `FontSize`, `FontFamily`, `FontPath`, `LandscapeOrientation`, `AddBorders`, `AlternateRowColors`, `IncludeRowNumbers`, `IncludeTimestamp` | CSV → PDF, XML → PDF |
+| `WordConversionOptions` | `Title`, `FontFamily`, `FontSize`, `PageOrientation`, `UseTable`, `AddHeaderRow`, `FormatAsHierarchy`, `AlternateRowColors`, `IncludeRowNumbers`, `AddBorders`, `IncludeTimestamp`; CSV only: `AutoFitTable`, `WrapText`, `IncludeStatistics` | CSV → Word, XML → Word |
+| `XmlConversionOptions` | `OutputFormat` (`Elements`, `Attributes`, `Mixed`, `Hierarchical`), `NamingConvention`, `UseCData`, `IncludeRowNumbers`, `IncludeTimestamp`, `IncludeMetadata`, `AddComments` | CSV → XML |
+| `YamlConversionOptions` | `Structure` (`Array`, `Dictionary`, `Hierarchical`, `Grouped`; CSV only), `NamingConvention`, `ConvertDataTypes`, `IndentSize`, `SortKeys`, `IncludeMetadata` (CSV only), `IncludeComments` (XML only) | CSV → YAML, XML → YAML |
+| `CsvConversionOptions` | `Delimiter`, `QuoteValues` | XML → CSV |
+
+Converter-specific settings without a typed property go into `CustomProperties` (for example
+`["rootElementName"] = "products"` for CSV → XML, `["groupByColumn"] = "City"` for the YAML `Grouped` structure).
+
+## Value conversion rules
+
+With `ConvertValues` / `ConvertDataTypes` on, text cells become typed values by the same culture-invariant rules
+everywhere:
+
+| Text | Result |
+|---|---|
+| `42`, `-7`, `12345678901` | integer |
+| `3.14`, `1.5`, `1e3` | number (`.` is the only decimal separator) |
+| `true`, `False` | boolean |
+| `2024-01-15`, `2024-01-15T10:30:00Z`, `01/15/2024` | date (needs a four-digit year; UTC stays UTC) |
+| `1,5`, `10/12`, `007`, 20+ digit IDs, `NaN` | text, unchanged |
+
+`DateFormat` (JSON) adds an exact date format, for example `"dd.MM.yyyy"`. "Generated" timestamps are UTC.
+
+## Errors and logging
+
+- Invalid arguments (empty `CsvData`, unknown option values, missing `FontPath` file) → `ArgumentException`.
+- File conversions wrap failures in `FileConversionException` (cause in `InnerException`).
+- Stream and in-memory conversions throw the original exception.
+- To log failures, implement `IExceptionHandler` and register it next to the converter
+  (`services.AddSingleton<IExceptionHandler, MyHandler>()`) or pass it to the `FileConverter` constructor.
+  It is called once per failure; cancellation is not reported.
+
+XML input is treated as untrusted: documents with a DTD (`<!DOCTYPE …>`) are rejected, and external entities are never
+resolved. Malformed XML without a DTD is recovered on a best-effort basis.
+
+## Upgrading from 1.8
+
+- **Target framework**: `net10.0` only.
+- **No console output**: `new FileConverter()` no longer writes errors to the console. Pass a
+  `ConsoleExceptionHandler` to the constructor to get the old behaviour.
+- **Values**: numeric text is no longer turned into dates (`"1.5"` used to become 1 May on some cultures); integers
+  larger than `int` are written as integers (not `12345678901.0`); codes with leading zeros stay text; YAML/XML output
+  uses `.` as the decimal separator on every culture.
+- **Timestamps** are UTC ("Generated on: … UTC", ISO 8601 with `Z`).
+- **Options that were silently ignored now work**, for example `Title` for XML → PDF. Blocks that 1.8 never wrote
+  (YAML `IncludeMetadata`, Word `IncludeStatistics`, CSV → XML metadata/comments) default to `false` and appear only
+  when set to `true`.
+- **XML with a DTD** is rejected.
+- **`FileConverter.GetInstance()`** is obsolete — use `AddFileConverter()` or `new FileConverter()`. It will be removed
+  in 2.0, together with public access to the individual converter, reader and writer classes.
+
+## Third-party licences
+
+The package depends on CsvHelper, DocumentFormat.OpenXml, Newtonsoft.Json, YamlDotNet,
+Microsoft.Extensions.DependencyInjection.Abstractions and **iTextSharp 5.5 (AGPL-3.0)** for PDF output. Review the
+iTextSharp licence before using the PDF conversions in closed-source software.
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Contributions are welcome! Please open an issue or a pull request against `develop`.
 
 ## Author
 
-Bohdan Harabadzhyu
+Bohdan Harabadzhyu (Bogdan Garabagiu)
 
 ## License
 
