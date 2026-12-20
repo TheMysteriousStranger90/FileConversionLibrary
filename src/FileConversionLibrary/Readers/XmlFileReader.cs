@@ -39,7 +39,7 @@ public class XmlFileReader : IFileReader<XmlData>
                 ? LoadOptions.PreserveWhitespace
                 : LoadOptions.None;
 
-            XDocument doc = await Task.Run(() => XDocument.Load(filePath, loadOptions));
+            XDocument doc = await SafeXml.LoadFileAsync(filePath, loadOptions).ConfigureAwait(false);
 
             var headers = ExtractHeaders(doc);
             var rows = ExtractRows(doc, headers);
@@ -58,9 +58,16 @@ public class XmlFileReader : IFileReader<XmlData>
         }
         catch (XmlException ex)
         {
+            var content = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+            if (SafeXml.DeclaresDocumentType(content))
+            {
+                _exceptionHandler?.Handle(ex);
+                throw;
+            }
+
             _exceptionHandler?.Handle(new InvalidOperationException("Standard XML parser failed, trying manual parsing",
                 ex));
-            return await ManualParseXmlAsync(filePath);
+            return ManualParseXml(content);
         }
         catch (Exception ex)
         {
@@ -200,20 +207,18 @@ public class XmlFileReader : IFileReader<XmlData>
         return elementCounts?.Name;
     }
 
-    private async Task<XmlData> ManualParseXmlAsync(string filePath)
+    private XmlData ManualParseXml(string content)
     {
         try
         {
-            var content = await File.ReadAllTextAsync(filePath);
-
-            content = content.Replace("\0", string.Empty);
-            content = Regex.Replace(content, @"[^\u0009\u000A\u000D\u0020-\uFFFF]", string.Empty);
+            content = content.Replace("\0", string.Empty, StringComparison.Ordinal);
+            content = XmlFallbackPatterns.InvalidXmlCharacters().Replace(content, string.Empty);
 
             content = WebUtility.HtmlDecode(content);
 
             try
             {
-                var doc = XDocument.Parse(content, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
+                var doc = SafeXml.Parse(content, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
 
                 var headers = ExtractHeaders(doc);
                 var rows = ExtractRows(doc, headers);
@@ -237,16 +242,14 @@ public class XmlFileReader : IFileReader<XmlData>
                 var rows = new List<Dictionary<string, string>>();
                 var allHeaders = new HashSet<string>();
 
-                var tagPattern = @"<([a-zA-Z0-9_:\-\.]+)(?:\s+[^>]*)?>(.*?)</\1>";
-                var rowMatches = Regex.Matches(content, tagPattern, RegexOptions.Singleline);
+                var rowMatches = XmlFallbackPatterns.ElementWithContent().Matches(content);
 
                 foreach (Match rowMatch in rowMatches)
                 {
                     var rowContent = rowMatch.Groups[2].Value;
                     var row = new Dictionary<string, string>();
 
-                    var elementPattern = @"<([a-zA-Z0-9_:\-\.]+)(?:\s+[^>]*)?>(.*?)</\1>";
-                    var elementMatches = Regex.Matches(rowContent, elementPattern, RegexOptions.Singleline);
+                    var elementMatches = XmlFallbackPatterns.ElementWithContent().Matches(rowContent);
 
                     foreach (Match elementMatch in elementMatches)
                     {
@@ -265,8 +268,7 @@ public class XmlFileReader : IFileReader<XmlData>
                         allHeaders.Add(elementName);
                     }
 
-                    var attrPattern = @"\s+([a-zA-Z0-9_:\-\.]+)=(?:'([^']*)'|""([^""]*)"")";
-                    var attrMatches = Regex.Matches(rowMatch.Value, attrPattern);
+                    var attrMatches = XmlFallbackPatterns.Attribute().Matches(rowMatch.Value);
 
                     foreach (Match attrMatch in attrMatches)
                     {

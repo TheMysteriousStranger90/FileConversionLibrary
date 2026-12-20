@@ -2,6 +2,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using FileConversionLibrary.Interfaces;
+using FileConversionLibrary.Readers;
 
 namespace FileConversionLibrary.Writers;
 
@@ -54,7 +55,7 @@ public class XmlFileWriter : IFileWriter<string>
 
             try
             {
-                var doc = XDocument.Parse(data);
+                var doc = SafeXml.Parse(data, LoadOptions.None);
 
                 var settings = new XmlWriterSettings
                 {
