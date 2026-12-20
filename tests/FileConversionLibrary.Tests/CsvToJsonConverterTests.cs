@@ -5,15 +5,12 @@ using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
 public class CsvToJsonConverterTests
 {
     private CsvToJsonConverter _converter = null!;
     private CsvData _simpleCsvData = null!;
     private CsvData _typedCsvData = null!;
-
-    [SetUp]
-    public void SetUp()
+    public CsvToJsonConverterTests()
     {
         _converter = new CsvToJsonConverter();
 
@@ -41,13 +38,13 @@ public class CsvToJsonConverterTests
 
     // ---- Null / argument guard ----
 
-    [Test]
+    [Fact]
     public void Convert_NullInput_ThrowsArgumentException()
     {
         Assert.Throws<ArgumentException>(() => _converter.Convert(null!));
     }
 
-    [Test]
+    [Fact]
     public void Convert_EmptyHeaders_ThrowsArgumentException()
     {
         var data = new CsvData { Headers = [], Rows = [] };
@@ -56,124 +53,124 @@ public class CsvToJsonConverterTests
 
     // ---- Default behaviour ----
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_ProducesValidJson()
     {
         var result = _converter.Convert(_simpleCsvData);
-        Assert.DoesNotThrow(() => JsonDocument.Parse(result));
+        Assert.Null(Record.Exception(() => JsonDocument.Parse(result)));
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_ReturnsArray()
     {
         var result = _converter.Convert(_simpleCsvData);
         using var doc = JsonDocument.Parse(result);
-        Assert.That(doc.RootElement.ValueKind, Is.EqualTo(JsonValueKind.Array));
+        Assert.Equal(JsonValueKind.Array, doc.RootElement.ValueKind);
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_CorrectRowCount()
     {
         var result = _converter.Convert(_simpleCsvData);
         using var doc = JsonDocument.Parse(result);
-        Assert.That(doc.RootElement.GetArrayLength(), Is.EqualTo(3));
+        Assert.Equal(3, doc.RootElement.GetArrayLength());
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_StringValuesPreserved()
     {
         var result = _converter.Convert(_simpleCsvData);
         using var doc = JsonDocument.Parse(result);
         var name = doc.RootElement[0].GetProperty("Name").GetString();
-        Assert.That(name, Is.EqualTo("Alice"));
+        Assert.Equal("Alice", name);
     }
 
     // ---- ConvertValues ----
 
-    [Test]
+    [Fact]
     public void Convert_ConvertValuesTrue_IntegerParsed()
     {
         var opts = new Dictionary<string, object> { ["convertValues"] = true };
         var result = _converter.Convert(_typedCsvData, opts);
         using var doc = JsonDocument.Parse(result);
         var id = doc.RootElement[0].GetProperty("ID");
-        Assert.That(id.ValueKind, Is.EqualTo(JsonValueKind.Number));
-        Assert.That(id.GetInt32(), Is.EqualTo(1));
+        Assert.Equal(JsonValueKind.Number, id.ValueKind);
+        Assert.Equal(1, id.GetInt32());
     }
 
-    [Test]
+    [Fact]
     public void Convert_ConvertValuesTrue_BooleanParsed()
     {
         var opts = new Dictionary<string, object> { ["convertValues"] = true };
         var result = _converter.Convert(_typedCsvData, opts);
         using var doc = JsonDocument.Parse(result);
         var inStock = doc.RootElement[0].GetProperty("InStock");
-        Assert.That(inStock.ValueKind, Is.EqualTo(JsonValueKind.True));
+        Assert.Equal(JsonValueKind.True, inStock.ValueKind);
     }
 
-    [Test]
+    [Fact]
     public void Convert_ConvertValuesFalse_AllStrings()
     {
         var opts = new Dictionary<string, object> { ["convertValues"] = false };
         var result = _converter.Convert(_typedCsvData, opts);
         using var doc = JsonDocument.Parse(result);
         var id = doc.RootElement[0].GetProperty("ID");
-        Assert.That(id.ValueKind, Is.EqualTo(JsonValueKind.String));
+        Assert.Equal(JsonValueKind.String, id.ValueKind);
     }
 
     // ---- UseIndentation ----
 
-    [Test]
+    [Fact]
     public void Convert_UseIndentationFalse_ProducesMinifiedJson()
     {
         var opts = new Dictionary<string, object> { ["useIndentation"] = false };
         var result = _converter.Convert(_simpleCsvData, opts);
-        Assert.That(result, Does.Not.Contain("\n"));
+        Assert.DoesNotContain("\n", result);
     }
 
-    [Test]
+    [Fact]
     public void Convert_UseIndentationTrue_ContainsNewlines()
     {
         var opts = new Dictionary<string, object> { ["useIndentation"] = true };
         var result = _converter.Convert(_simpleCsvData, opts);
-        Assert.That(result, Does.Contain("\n").Or.Contain(Environment.NewLine));
+        Assert.Contains("\n", result); // Environment.NewLine always contains "\n"
     }
 
     // ---- IncludeRowNumbers ----
 
-    [Test]
+    [Fact]
     public void Convert_IncludeRowNumbersTrue_AddsRowNumberField()
     {
         var opts = new Dictionary<string, object> { ["includeRowNumbers"] = true };
         var result = _converter.Convert(_simpleCsvData, opts);
         using var doc = JsonDocument.Parse(result);
-        Assert.That(doc.RootElement[0].TryGetProperty("_rowNumber", out var rn), Is.True);
-        Assert.That(rn.GetInt32(), Is.EqualTo(1));
+        Assert.True(doc.RootElement[0].TryGetProperty("_rowNumber", out var rn));
+        Assert.Equal(1, rn.GetInt32());
     }
 
     // ---- PreserveEmptyValues ----
 
-    [Test]
+    [Fact]
     public void Convert_PreserveEmptyValuesFalse_OmitsEmptyFields()
     {
         var opts = new Dictionary<string, object> { ["preserveEmptyValues"] = false };
         var result = _converter.Convert(_typedCsvData, opts);
         using var doc = JsonDocument.Parse(result);
-        Assert.That(doc.RootElement[1].TryGetProperty("Notes", out _), Is.False);
+        Assert.False(doc.RootElement[1].TryGetProperty("Notes", out _));
     }
 
-    [Test]
+    [Fact]
     public void Convert_PreserveEmptyValuesTrue_KeepsEmptyFields()
     {
         var opts = new Dictionary<string, object> { ["preserveEmptyValues"] = true };
         var result = _converter.Convert(_typedCsvData, opts);
         using var doc = JsonDocument.Parse(result);
-        Assert.That(doc.RootElement[1].TryGetProperty("Notes", out _), Is.True);
+        Assert.True(doc.RootElement[1].TryGetProperty("Notes", out _));
     }
 
     // ---- GroupByColumn ----
 
-    [Test]
+    [Fact]
     public void Convert_GroupByColumn_ProducesObjectWithGroups()
     {
         var data = new CsvData
@@ -193,14 +190,14 @@ public class CsvToJsonConverterTests
         };
         var result = _converter.Convert(data, opts);
         using var doc = JsonDocument.Parse(result);
-        Assert.That(doc.RootElement.ValueKind, Is.EqualTo(JsonValueKind.Object));
-        Assert.That(doc.RootElement.TryGetProperty("Engineering", out _), Is.True);
-        Assert.That(doc.RootElement.TryGetProperty("Marketing", out _), Is.True);
+        Assert.Equal(JsonValueKind.Object, doc.RootElement.ValueKind);
+        Assert.True(doc.RootElement.TryGetProperty("Engineering", out _));
+        Assert.True(doc.RootElement.TryGetProperty("Marketing", out _));
     }
 
     // ---- Nested objects ----
 
-    [Test]
+    [Fact]
     public void Convert_CreateNestedObjects_NestedPropertyCreated()
     {
         var data = new CsvData
@@ -216,14 +213,14 @@ public class CsvToJsonConverterTests
         var result = _converter.Convert(data, opts);
         using var doc = JsonDocument.Parse(result);
         var row = doc.RootElement[0];
-        Assert.That(row.TryGetProperty("Address", out var addr), Is.True);
-        Assert.That(addr.TryGetProperty("City", out var city), Is.True);
-        Assert.That(city.GetString(), Is.EqualTo("London"));
+        Assert.True(row.TryGetProperty("Address", out var addr));
+        Assert.True(addr.TryGetProperty("City", out var city));
+        Assert.Equal("London", city.GetString());
     }
 
     // ---- ConvertArrays ----
 
-    [Test]
+    [Fact]
     public void Convert_ConvertArraysTrue_SemicolonDelimitedBecomesArray()
     {
         var data = new CsvData
@@ -239,29 +236,29 @@ public class CsvToJsonConverterTests
         var result = _converter.Convert(data, opts);
         using var doc = JsonDocument.Parse(result);
         var tags = doc.RootElement[0].GetProperty("Tags");
-        Assert.That(tags.ValueKind, Is.EqualTo(JsonValueKind.Array));
-        Assert.That(tags.GetArrayLength(), Is.EqualTo(3));
+        Assert.Equal(JsonValueKind.Array, tags.ValueKind);
+        Assert.Equal(3, tags.GetArrayLength());
     }
 
     // ---- Options object overload ----
 
-    [Test]
+    [Fact]
     public void Convert_WithJsonConversionOptions_UseIndentationFalse()
     {
         var result = _converter.Convert(_simpleCsvData,
             new Dictionary<string, object> { ["useIndentation"] = false });
-        Assert.That(result, Does.Not.Contain("\n"));
+        Assert.DoesNotContain("\n", result);
     }
 
     // ---- Empty rows ----
 
-    [Test]
+    [Fact]
     public void Convert_NoRows_ProducesEmptyJsonArray()
     {
         var data = new CsvData { Headers = ["A", "B"], Rows = [] };
         var result = _converter.Convert(data);
         using var doc = JsonDocument.Parse(result);
-        Assert.That(doc.RootElement.ValueKind, Is.EqualTo(JsonValueKind.Array));
-        Assert.That(doc.RootElement.GetArrayLength(), Is.EqualTo(0));
+        Assert.Equal(JsonValueKind.Array, doc.RootElement.ValueKind);
+        Assert.Equal(0, doc.RootElement.GetArrayLength());
     }
 }

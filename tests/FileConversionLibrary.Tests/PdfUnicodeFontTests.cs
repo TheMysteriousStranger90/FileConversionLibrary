@@ -9,7 +9,6 @@ namespace FileConversionLibrary.Tests;
 /// The standard PDF fonts cover Western European text only; <see cref="PdfConversionOptions.FontPath"/> embeds a
 /// Unicode font so other scripts survive. PT Sans (SIL OFL 1.1) ships with the tests for this purpose.
 /// </summary>
-[TestFixture]
 public class PdfUnicodeFontTests
 {
     private static readonly string FontPath =
@@ -32,7 +31,7 @@ public class PdfUnicodeFontTests
 
     private static PdfConversionOptions WithFont() => new() { FontPath = FontPath, IncludeTimestamp = false };
 
-    [Test]
+    [Fact]
     public void ConvertCsvToPdf_FontPath_KeepsCyrillicTitleHeadersAndValues()
     {
         var options = WithFont();
@@ -40,27 +39,32 @@ public class PdfUnicodeFontTests
 
         var text = OutputInspector.PdfText(new FileConverter().ConvertCsvToPdf(CyrillicCsv, options));
 
-        Assert.That(text, Does.Contain("Звіт").And.Contain("Ім'я").And.Contain("Олена").And.Contain("Київ"));
-        Assert.That(text, Does.Contain("Bob").And.Contain("Lviv"));
+        Assert.Contains("Звіт", text);
+        Assert.Contains("Ім'я", text);
+        Assert.Contains("Олена", text);
+        Assert.Contains("Київ", text);
+        Assert.Contains("Bob", text);
+        Assert.Contains("Lviv", text);
     }
 
-    [Test]
+    [Fact]
     public void ConvertCsvToPdf_FontPath_EmbedsTheFont()
     {
         var pdf = new FileConverter().ConvertCsvToPdf(CyrillicCsv, WithFont());
 
-        Assert.That(OutputInspector.PdfFontNames(pdf), Has.Some.Contains("PTSans"));
+        Assert.Contains(OutputInspector.PdfFontNames(pdf), x => x.Contains("PTSans", StringComparison.Ordinal));
     }
 
-    [Test]
+    [Fact]
     public void ConvertXmlToPdf_TabularWithFontPath_KeepsCyrillic()
     {
         var text = OutputInspector.PdfText(new FileConverter().ConvertXmlToPdf(CyrillicXml(), WithFont()));
 
-        Assert.That(text, Does.Contain("Олена").And.Contain("Львів"));
+        Assert.Contains("Олена", text);
+        Assert.Contains("Львів", text);
     }
 
-    [Test]
+    [Fact]
     public void ConvertXmlToPdf_HierarchicalWithFontPath_KeepsCyrillicNamesAttributesAndText()
     {
         var options = WithFont();
@@ -68,10 +72,12 @@ public class PdfUnicodeFontTests
 
         var text = OutputInspector.PdfText(new FileConverter().ConvertXmlToPdf(CyrillicXml(), options));
 
-        Assert.That(text, Does.Contain("людина").And.Contain("місто").And.Contain("Тарас"));
+        Assert.Contains("людина", text);
+        Assert.Contains("місто", text);
+        Assert.Contains("Тарас", text);
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertCsvToPdfAsync_FileWithFontPath_KeepsCyrillic()
     {
         var directory = Path.Combine(Path.GetTempPath(), "fcl-font-" + Guid.NewGuid().ToString("N"));
@@ -79,12 +85,12 @@ public class PdfUnicodeFontTests
         try
         {
             var input = Path.Combine(directory, "in.csv");
-            await File.WriteAllTextAsync(input, "Ім'я,Місто\nОлена,Київ\n");
+            await File.WriteAllTextAsync(input, "Ім'я,Місто\nОлена,Київ\n", TestContext.Current.CancellationToken);
             var output = Path.Combine(directory, "out.pdf");
 
-            await new FileConverter().ConvertCsvToPdfAsync(input, output, WithFont());
+            await new FileConverter().ConvertCsvToPdfAsync(input, output, WithFont(), TestContext.Current.CancellationToken);
 
-            Assert.That(OutputInspector.PdfText(await File.ReadAllBytesAsync(output)), Does.Contain("Київ"));
+            Assert.Contains("Київ", OutputInspector.PdfText(await File.ReadAllBytesAsync(output, TestContext.Current.CancellationToken)));
         }
         finally
         {
@@ -92,17 +98,17 @@ public class PdfUnicodeFontTests
         }
     }
 
-    [Test]
+    [Fact]
     public void ConvertCsvToPdf_MissingFontFile_ThrowsArgumentException()
     {
         var options = new PdfConversionOptions { FontPath = Path.Combine(Path.GetTempPath(), "no-such-font.ttf") };
 
         var ex = Assert.Throws<ArgumentException>(() => new FileConverter().ConvertCsvToPdf(CyrillicCsv, options));
 
-        Assert.That(ex!.Message, Does.Contain("no-such-font.ttf"));
+        Assert.Contains("no-such-font.ttf", ex!.Message);
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertCsvToPdfAsync_MissingFontFile_ThrowsFileConversionExceptionAndWritesNothing()
     {
         var directory = Path.Combine(Path.GetTempPath(), "fcl-font-" + Guid.NewGuid().ToString("N"));
@@ -110,15 +116,15 @@ public class PdfUnicodeFontTests
         try
         {
             var input = Path.Combine(directory, "in.csv");
-            await File.WriteAllTextAsync(input, "a,b\n1,2\n");
+            await File.WriteAllTextAsync(input, "a,b\n1,2\n", TestContext.Current.CancellationToken);
             var output = Path.Combine(directory, "out.pdf");
             var options = new PdfConversionOptions { FontPath = Path.Combine(directory, "missing.ttf") };
 
-            var ex = Assert.ThrowsAsync<FileConversionException>(
-                () => new FileConverter().ConvertCsvToPdfAsync(input, output, options));
+            var ex = await Assert.ThrowsAsync<FileConversionException>(
+                () => new FileConverter().ConvertCsvToPdfAsync(input, output, options, TestContext.Current.CancellationToken));
 
-            Assert.That(ex!.InnerException, Is.InstanceOf<ArgumentException>());
-            Assert.That(File.Exists(output), Is.False);
+            Assert.IsAssignableFrom<ArgumentException>(ex!.InnerException);
+            Assert.False(File.Exists(output));
         }
         finally
         {
@@ -126,12 +132,12 @@ public class PdfUnicodeFontTests
         }
     }
 
-    [Test]
+    [Fact]
     public void ConvertCsvToPdf_NoFontPath_KeepsStandardHelvetica()
     {
         var pdf = new FileConverter().ConvertCsvToPdf(
             new CsvData { Headers = ["a"], Rows = [["1"]] }, new PdfConversionOptions());
 
-        Assert.That(OutputInspector.PdfFontNames(pdf), Has.All.StartsWith("Helvetica"));
+        Assert.All(OutputInspector.PdfFontNames(pdf), x => Assert.StartsWith("Helvetica", x));
     }
 }

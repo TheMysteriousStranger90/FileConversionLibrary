@@ -6,14 +6,11 @@ using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
 public class CsvToWordConverterTests
 {
     private CsvToWordConverter _converter = null!;
     private CsvData _simpleCsvData = null!;
-
-    [SetUp]
-    public void SetUp()
+    public CsvToWordConverterTests()
     {
         _converter = new CsvToWordConverter();
 
@@ -41,13 +38,13 @@ public class CsvToWordConverterTests
 
     // ---- Argument guards ----
 
-    [Test]
+    [Fact]
     public void Convert_NullInput_ThrowsArgumentException()
     {
         Assert.Throws<ArgumentException>(() => _converter.Convert(null!));
     }
 
-    [Test]
+    [Fact]
     public void Convert_EmptyHeaders_ThrowsArgumentException()
     {
         var data = new CsvData { Headers = [], Rows = [] };
@@ -56,120 +53,120 @@ public class CsvToWordConverterTests
 
     // ---- Default behaviour ----
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_ReturnsByteArray()
     {
         var result = _converter.Convert(_simpleCsvData);
-        Assert.That(result, Is.Not.Null);
-        Assert.That(result.Length, Is.GreaterThan(0));
+        Assert.NotNull(result);
+        Assert.NotEmpty(result);
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_StartsWithZipMagicBytes()
     {
         var result = _converter.Convert(_simpleCsvData);
         // ZIP/OOXML magic bytes: PK (0x50 0x4B)
-        Assert.That(result[0], Is.EqualTo(0x50));
-        Assert.That(result[1], Is.EqualTo(0x4B));
+        Assert.Equal(0x50, result[0]);
+        Assert.Equal(0x4B, result[1]);
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_ContainsWordDocumentXml()
     {
         var result = _converter.Convert(_simpleCsvData);
-        Assert.DoesNotThrow(() => ReadDocumentXml(result));
+        Assert.Null(Record.Exception(() => ReadDocumentXml(result)));
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_ContainsTable()
     {
         var result = _converter.Convert(_simpleCsvData);
         var xml = ReadDocumentXml(result);
-        Assert.That(xml, Does.Contain("<w:tbl"));
+        Assert.Contains("<w:tbl", xml);
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_HeaderCellsPresent()
     {
         var result = _converter.Convert(_simpleCsvData);
         var xml = ReadDocumentXml(result);
-        Assert.That(xml, Does.Contain("Name"));
-        Assert.That(xml, Does.Contain("Age"));
-        Assert.That(xml, Does.Contain("City"));
+        Assert.Contains("Name", xml);
+        Assert.Contains("Age", xml);
+        Assert.Contains("City", xml);
     }
 
     // ---- UseTable = false ----
 
-    [Test]
+    [Fact]
     public void Convert_UseTableFalse_NoTableInDocument()
     {
         var opts = new Dictionary<string, object> { ["useTable"] = false };
         var result = _converter.Convert(_simpleCsvData, opts);
         var xml = ReadDocumentXml(result);
-        Assert.That(xml, Does.Not.Contain("<w:tbl"));
+        Assert.DoesNotContain("<w:tbl", xml);
     }
 
     // ---- Page orientation ----
 
-    [Test]
+    [Fact]
     public void Convert_LandscapeOrientation_DocumentXmlContainsLandscape()
     {
         var opts = new Dictionary<string, object> { ["pageOrientation"] = "landscape" };
         var result = _converter.Convert(_simpleCsvData, opts);
         var xml = ReadDocumentXml(result);
-        Assert.That(xml, Does.Contain("landscape"));
+        Assert.Contains("landscape", xml);
     }
 
     // ---- IncludeRowNumbers ----
 
-    [Test]
+    [Fact]
     public void Convert_IncludeRowNumbersTrue_DocumentContainsRowNumber()
     {
         var opts = new Dictionary<string, object> { ["includeRowNumbers"] = true };
         var result = _converter.Convert(_simpleCsvData, opts);
         var xml = ReadDocumentXml(result);
-        Assert.That(xml, Does.Contain("1"));
+        Assert.Contains("1", xml);
     }
 
     // ---- FormatAsHierarchy ----
 
-    [Test]
+    [Fact]
     public void Convert_FormatAsHierarchyTrue_DocumentContainsRecordText()
     {
         var opts = new Dictionary<string, object> { ["formatAsHierarchy"] = true };
         var result = _converter.Convert(_simpleCsvData, opts);
         var xml = ReadDocumentXml(result);
-        Assert.That(xml, Does.Contain("Record"));
+        Assert.Contains("Record", xml);
     }
 
     // ---- Title ----
 
-    [Test]
+    [Fact]
     public void Convert_CustomTitle_DocumentContainsTitle()
     {
         var opts = new Dictionary<string, object> { ["title"] = "My Custom Report" };
         var result = _converter.Convert(_simpleCsvData, opts);
         var xml = ReadDocumentXml(result);
-        Assert.That(xml, Does.Contain("My Custom Report"));
+        Assert.Contains("My Custom Report", xml);
     }
 
     // ---- Empty rows ----
 
-    [Test]
+    [Fact]
     public void Convert_NoRows_ProducesValidDocx()
     {
         var data = new CsvData { Headers = ["A", "B"], Rows = [] };
         var result = _converter.Convert(data);
-        Assert.DoesNotThrow(() => ReadDocumentXml(result));
+        Assert.Null(Record.Exception(() => ReadDocumentXml(result)));
     }
 
-    [Test]
+    [Fact]
     public void Convert_NoRows_ContainsNoDataMessage()
     {
         var data = new CsvData { Headers = ["A", "B"], Rows = [] };
         var result = _converter.Convert(data);
         var xml = ReadDocumentXml(result);
-        Assert.That(xml, Does.Contain("No data available"));
+        Assert.Contains("No data available", xml);
     }
 
     // ---- Typed options (1.9: explicit statistics, section properties placement) ----
@@ -180,24 +177,25 @@ public class CsvToWordConverterTests
         Rows = [["Alice", "30"], ["Bob", "25"]]
     };
 
-    [Test]
+    [Fact]
     public void Convert_IncludeStatisticsExplicitly_AddsStatisticsLines()
     {
         var docx = new FileConverter().ConvertCsvToWord(OptionsData, new WordConversionOptions { IncludeStatistics = true });
 
         var text = OutputInspector.WordText(docx);
-        Assert.That(text, Does.Contain("Total rows: 2").And.Contain("Total columns: 2"));
+        Assert.Contains("Total rows: 2", text);
+        Assert.Contains("Total columns: 2", text);
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultTypedOptions_AddsNoStatistics()
     {
         var docx = new FileConverter().ConvertCsvToWord(OptionsData, new WordConversionOptions());
 
-        Assert.That(OutputInspector.WordText(docx), Does.Not.Contain("Statistics"));
+        Assert.DoesNotContain("Statistics", OutputInspector.WordText(docx));
     }
 
-    [Test]
+    [Fact]
     public void Convert_LandscapeOrientation_SectionPropertiesAreLastBodyChild()
     {
         var docx = new FileConverter().ConvertCsvToWord(OptionsData, new WordConversionOptions { PageOrientation = "Landscape" });
@@ -205,7 +203,7 @@ public class CsvToWordConverterTests
         var (lastIsSection, orientation) = OutputInspector.WithWordBody(docx, body =>
             (body.LastChild is SectionProperties,
                 body.Descendants<PageSize>().Single().Orient?.Value));
-        Assert.That(lastIsSection, Is.True);
-        Assert.That(orientation, Is.EqualTo(PageOrientationValues.Landscape));
+        Assert.True(lastIsSection);
+        Assert.Equal(PageOrientationValues.Landscape, orientation);
     }
 }

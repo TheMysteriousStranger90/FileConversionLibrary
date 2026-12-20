@@ -9,20 +9,15 @@ using FileConversionLibrary.Writers;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
-public class CancellationTests
+public sealed class CancellationTests : IDisposable
 {
     private string _tempDirectory = null!;
-
-    [SetUp]
-    public void SetUp()
+    public CancellationTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "fcl-cancel-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
     }
-
-    [TearDown]
-    public void TearDown()
+    public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))
         {
@@ -59,8 +54,8 @@ public class CancellationTests
         return WriteFile("large.csv", builder.ToString());
     }
 
-    [Test]
-    public void ConvertCsvToJsonAsync_AlreadyCanceled_ThrowsOperationCanceledAndWritesNothing()
+    [Fact]
+    public async Task ConvertCsvToJsonAsync_AlreadyCanceled_ThrowsOperationCanceledAndWritesNothing()
     {
         var handler = new RecordingHandler();
         var input = WriteFile("in.csv", "a,b\n1,2\n");
@@ -68,27 +63,25 @@ public class CancellationTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        Assert.That(() => WithHandler(handler).ConvertCsvToJsonAsync(input, output, null, cts.Token),
-            Throws.InstanceOf<OperationCanceledException>());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WithHandler(handler).ConvertCsvToJsonAsync(input, output, null, cts.Token));
 
-        Assert.That(File.Exists(output), Is.False);
-        Assert.That(handler.Received, Is.Empty);
+        Assert.False(File.Exists(output));
+        Assert.Empty(handler.Received);
     }
 
-    [Test]
-    public void ConvertCsvToJsonAsync_CanceledWhileReadingLargeFile_LeavesNoPartialOrTemporaryFiles()
+    [Fact]
+    public async Task ConvertCsvToJsonAsync_CanceledWhileReadingLargeFile_LeavesNoPartialOrTemporaryFiles()
     {
         var input = WriteLargeCsv(300_000);
         var output = Path.Combine(_tempDirectory, "out.json");
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
 
-        Assert.That(() => new FileConverter().ConvertCsvToJsonAsync(input, output, null, cts.Token),
-            Throws.InstanceOf<OperationCanceledException>());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new FileConverter().ConvertCsvToJsonAsync(input, output, null, cts.Token));
 
-        Assert.That(Directory.GetFiles(_tempDirectory).Select(Path.GetFileName), Is.EqualTo(new[] { "large.csv" }));
+        Assert.Equal(new[] { "large.csv" }, Directory.GetFiles(_tempDirectory).Select(Path.GetFileName));
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertXmlToCsvAsync_CanceledWithExistingOutput_KeepsPreviousOutput()
     {
         var input = WriteFile("in.xml", "<r><i><v>1</v></i><i><v>2</v></i></r>");
@@ -96,13 +89,12 @@ public class CancellationTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        Assert.That(() => new FileConverter().ConvertXmlToCsvAsync(input, output, null, cts.Token),
-            Throws.InstanceOf<OperationCanceledException>());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new FileConverter().ConvertXmlToCsvAsync(input, output, null, cts.Token));
 
-        Assert.That(await File.ReadAllTextAsync(output), Is.EqualTo("PREVIOUS"));
+        Assert.Equal("PREVIOUS", await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertCsvToJsonAsync_WithToken_ReplacesOutputWithoutLeavingTemporaryFiles()
     {
         var input = WriteFile("in.csv", "a,b\n1,2\n");
@@ -110,15 +102,18 @@ public class CancellationTests
 
         await new FileConverter().ConvertCsvToJsonAsync(input, output, null, CancellationToken.None);
 
-        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(output));
-        Assert.That(json.RootElement[0].GetProperty("a").GetInt32(), Is.EqualTo(1));
-        Assert.That(Directory.GetFiles(_tempDirectory).Select(Path.GetFileName),
-            Is.EquivalentTo(new[] { "in.csv", "out.json" }));
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
+        Assert.Equal(1, json.RootElement[0].GetProperty("a").GetInt32());
+        Assert.Equal((new[] { "in.csv", "out.json" }).OrderBy(x => x), (Directory.GetFiles(_tempDirectory).Select(Path.GetFileName)).OrderBy(x => x));
     }
 
-    [TestCase("pdf")]
-    [TestCase("word")]
-    [TestCase("yaml")]
+    [Theory]
+
+    [InlineData("pdf")]
+
+    [InlineData("word")]
+
+    [InlineData("yaml")]
     public async Task FileConversions_WithToken_ProduceOutput(string target)
     {
         var input = WriteFile("in.csv", "a,b\n1,2\n");
@@ -133,11 +128,11 @@ public class CancellationTests
             _ => converter.ConvertCsvToYamlAsync(input, output, new YamlConversionOptions(), CancellationToken.None)
         });
 
-        Assert.That(Directory.GetFiles(_tempDirectory).Length, Is.EqualTo(2));
+        Assert.Equal(2, Directory.GetFiles(_tempDirectory).Length);
     }
 
-    [Test]
-    public void ConvertStreamToStringAsync_AlreadyCanceled_ThrowsOperationCanceledWithoutNotifyingHandler()
+    [Fact]
+    public async Task ConvertStreamToStringAsync_AlreadyCanceled_ThrowsOperationCanceledWithoutNotifyingHandler()
     {
         var handler = new RecordingHandler();
         using var input = new MemoryStream(Encoding.UTF8.GetBytes("a,b\n1,2\n"));
@@ -145,13 +140,12 @@ public class CancellationTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        Assert.That(() => WithHandler(handler).ConvertStreamToStringAsync(input, options, cts.Token),
-            Throws.InstanceOf<OperationCanceledException>());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => WithHandler(handler).ConvertStreamToStringAsync(input, options, cts.Token));
 
-        Assert.That(handler.Received, Is.Empty);
+        Assert.Empty(handler.Received);
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToBytesAsync_WithToken_ConvertsNormally()
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes("a,b\n1,2\n"));
@@ -159,6 +153,6 @@ public class CancellationTests
 
         var pdf = await new FileConverter().ConvertStreamToBytesAsync(input, options, CancellationToken.None);
 
-        Assert.That(Encoding.ASCII.GetString(pdf, 0, 5), Is.EqualTo("%PDF-"));
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
     }
 }

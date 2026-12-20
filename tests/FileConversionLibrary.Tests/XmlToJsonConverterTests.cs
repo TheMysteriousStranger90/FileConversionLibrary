@@ -5,16 +5,13 @@ using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
 public class XmlToJsonConverterTests
 {
     private XmlToJsonConverter _converter = null!;
     private XmlData _simpleXmlData = null!;
     private XmlData _nestedXmlData = null!;
     private XmlData _cdataXmlData = null!;
-
-    [SetUp]
-    public void SetUp()
+    public XmlToJsonConverterTests()
     {
         _converter = new XmlToJsonConverter();
 
@@ -52,13 +49,13 @@ public class XmlToJsonConverterTests
 
     // ---- Argument guards ----
 
-    [Test]
+    [Fact]
     public void Convert_NullInput_ThrowsArgumentException()
     {
         Assert.Throws<ArgumentException>(() => _converter.Convert(null!));
     }
 
-    [Test]
+    [Fact]
     public void Convert_NullDocument_ThrowsArgumentException()
     {
         var data = new XmlData { Document = null! };
@@ -67,43 +64,43 @@ public class XmlToJsonConverterTests
 
     // ---- Default behaviour ----
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_ProducesValidJson()
     {
         var result = _converter.Convert(_simpleXmlData);
-        Assert.DoesNotThrow(() => JsonDocument.Parse(result));
+        Assert.Null(Record.Exception(() => JsonDocument.Parse(result)));
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_PreservesStructure()
     {
         var result = _converter.Convert(_simpleXmlData);
         using var doc = JsonDocument.Parse(result);
         var root = doc.RootElement;
-        Assert.That(root.ValueKind, Is.EqualTo(JsonValueKind.Object));
-        Assert.That(root.TryGetProperty("products", out _), Is.True);
+        Assert.Equal(JsonValueKind.Object, root.ValueKind);
+        Assert.True(root.TryGetProperty("products", out _));
     }
 
-    [Test]
+    [Fact]
     public void Convert_NestedXml_PreservesHierarchy()
     {
         var result = _converter.Convert(_nestedXmlData);
         using var doc = JsonDocument.Parse(result);
-        Assert.That(result, Does.Contain("company"));
-        Assert.That(result, Does.Contain("department"));
-        Assert.That(result, Does.Contain("employee"));
+        Assert.Contains("company", result);
+        Assert.Contains("department", result);
+        Assert.Contains("employee", result);
     }
 
-    [Test]
+    [Fact]
     public void Convert_AttributesIncluded_PrefixedWithAt()
     {
         var result = _converter.Convert(_simpleXmlData);
-        Assert.That(result, Does.Contain("@id")); // Attribute with @ prefix
+        Assert.Contains("@id", result); // Attribute with @ prefix
     }
 
     // ---- Options testing ----
 
-    [Test]
+    [Fact]
     public void Convert_NoIndentation_MinifiedJson()
     {
         var options = new Dictionary<string, object>
@@ -111,13 +108,13 @@ public class XmlToJsonConverterTests
             ["useIndentation"] = false
         };
         var result = _converter.Convert(_simpleXmlData, options);
-        Assert.That(result, Is.Not.Null);
+        Assert.NotNull(result);
         // Minified JSON should not have newlines (or very few)
         var lineCount = result.Split('\n').Length;
-        Assert.That(lineCount, Is.LessThanOrEqualTo(3)); // Allow for minimal breaks
+        Assert.True(lineCount <= 3, $"Expected {lineCount} <= 3"); // Allow for minimal breaks
     }
 
-    [Test]
+    [Fact]
     public void Convert_ConvertValuesFalse_KeepsStrings()
     {
         var options = new Dictionary<string, object>
@@ -127,10 +124,10 @@ public class XmlToJsonConverterTests
         var result = _converter.Convert(_simpleXmlData, options);
         using var doc = JsonDocument.Parse(result);
         // Values should be strings, not numbers
-        Assert.That(result, Does.Contain("\"19.99\"")); // Quoted price
+        Assert.Contains("\"19.99\"", result); // Quoted price
     }
 
-    [Test]
+    [Fact]
     public void Convert_PreserveCDataTrue_KeepsCDataContent()
     {
         var options = new Dictionary<string, object>
@@ -138,32 +135,32 @@ public class XmlToJsonConverterTests
             ["preserveCData"] = true
         };
         var result = _converter.Convert(_cdataXmlData, options);
-        Assert.That(result, Does.Contain("<b>HTML</b>")); // CData content preserved
+        Assert.Contains("<b>HTML</b>", result); // CData content preserved
     }
 
     // ---- Edge cases ----
 
-    [Test]
+    [Fact]
     public void Convert_EmptyXml_ProducesValidJson()
     {
         var emptyXml = @"<?xml version=""1.0""?><root></root>";
         var data = new XmlData { Document = XDocument.Parse(emptyXml) };
         var result = _converter.Convert(data);
-        Assert.DoesNotThrow(() => JsonDocument.Parse(result));
-        Assert.That(result, Does.Contain("root"));
+        Assert.Null(Record.Exception(() => JsonDocument.Parse(result)));
+        Assert.Contains("root", result);
     }
 
-    [Test]
+    [Fact]
     public void Convert_SingleElement_ProducesValidJson()
     {
         var singleXml = @"<?xml version=""1.0""?><root><value>123</value></root>";
         var data = new XmlData { Document = XDocument.Parse(singleXml) };
         var result = _converter.Convert(data);
-        Assert.DoesNotThrow(() => JsonDocument.Parse(result));
-        Assert.That(result, Does.Contain("123"));
+        Assert.Null(Record.Exception(() => JsonDocument.Parse(result)));
+        Assert.Contains("123", result);
     }
 
-    [Test]
+    [Fact]
     public void Convert_ComplexNesting_ProducesValidJson()
     {
         var complexXml = @"<?xml version=""1.0""?>
@@ -180,8 +177,8 @@ public class XmlToJsonConverterTests
 </library>";
         var data = new XmlData { Document = XDocument.Parse(complexXml) };
         var result = _converter.Convert(data);
-        Assert.DoesNotThrow(() => JsonDocument.Parse(result));
-        Assert.That(result, Does.Contain("authors"));
+        Assert.Null(Record.Exception(() => JsonDocument.Parse(result)));
+        Assert.Contains("authors", result);
     }
 
     // ---- 1.9: the internal CDATA marker never reaches the output ----
@@ -191,10 +188,15 @@ public class XmlToJsonConverterTests
         Document = XDocument.Parse("<root><item><desc><![CDATA[<b>bold</b>]]></desc><price>5</price></item></root>")
     };
 
-    [TestCase(true, true)]
-    [TestCase(true, false)]
-    [TestCase(false, true)]
-    [TestCase(false, false)]
+    [Theory]
+
+    [InlineData(true, true)]
+
+    [InlineData(true, false)]
+
+    [InlineData(false, true)]
+
+    [InlineData(false, false)]
     public void Convert_CDataWithAnyOptions_DoesNotLeakMarker(bool convertValues, bool removeWhitespace)
     {
         var options = new Dictionary<string, object>
@@ -205,18 +207,18 @@ public class XmlToJsonConverterTests
 
         var json = _converter.Convert(CDataDocument(), options);
 
-        Assert.That(json, Does.Not.Contain("__isCdata"));
-        Assert.That(json, Does.Contain("<b>bold</b>"));
+        Assert.DoesNotContain("__isCdata", json);
+        Assert.Contains("<b>bold</b>", json);
     }
 
-    [Test]
+    [Fact]
     public void Convert_UseIndentationFalseWithoutValueConversion_ReturnsSingleLine()
     {
         var options = new Dictionary<string, object> { ["convertValues"] = false, ["useIndentation"] = false };
 
         var json = _converter.Convert(CDataDocument(), options);
 
-        Assert.That(json, Does.Not.Contain("\n"));
+        Assert.DoesNotContain("\n", json);
         using var doc = JsonDocument.Parse(json);
     }
 }

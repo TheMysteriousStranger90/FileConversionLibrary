@@ -5,7 +5,6 @@ using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
 public class StreamConverterTests
 {
     private const string Csv = "Name,Age,City\nAlice,30,Kyiv\nBob,25,Lviv\n";
@@ -19,9 +18,7 @@ public class StreamConverterTests
         """;
 
     private FileConverter _converter = null!;
-
-    [SetUp]
-    public void SetUp()
+    public StreamConverterTests()
     {
         _converter = new FileConverter(null!, null!, null!, null!, null!, null!, null!, null!,
             new Factories.ConverterFactory(), null);
@@ -33,104 +30,106 @@ public class StreamConverterTests
 
     // ---- Non-seekable input (HTTP request bodies, network streams) ----
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToStringAsync_NonSeekableCsvStream_ReturnsJsonArray()
     {
         using var input = new NonSeekableStream(Utf8(Csv));
 
-        var json = await _converter.ConvertStreamToStringAsync(input, CsvToJson());
+        var json = await _converter.ConvertStreamToStringAsync(input, CsvToJson(), TestContext.Current.CancellationToken);
 
         using var doc = JsonDocument.Parse(json);
-        Assert.That(doc.RootElement.GetArrayLength(), Is.EqualTo(2));
-        Assert.That(doc.RootElement[0].GetProperty("Name").GetString(), Is.EqualTo("Alice"));
+        Assert.Equal(2, doc.RootElement.GetArrayLength());
+        Assert.Equal("Alice", doc.RootElement[0].GetProperty("Name").GetString());
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToStringAsync_NonSeekableXmlStream_ReturnsCsv()
     {
         using var input = new NonSeekableStream(Utf8(Xml));
         var options = new CsvConversionOptions { SourceFormat = "xml", TargetFormat = "csv" };
 
-        var csv = await _converter.ConvertStreamToStringAsync(input, options);
+        var csv = await _converter.ConvertStreamToStringAsync(input, options, TestContext.Current.CancellationToken);
 
-        Assert.That(csv, Does.Contain("Alice").And.Contain("Bob"));
+        Assert.Contains("Alice", csv);
+        Assert.Contains("Bob", csv);
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToBytesAsync_NonSeekableCsvToYaml_ReturnsUtf8Yaml()
     {
         using var input = new NonSeekableStream(Utf8(Csv));
         var options = new YamlConversionOptions { SourceFormat = "csv", TargetFormat = "yaml" };
 
-        var bytes = await _converter.ConvertStreamToBytesAsync(input, options);
+        var bytes = await _converter.ConvertStreamToBytesAsync(input, options, TestContext.Current.CancellationToken);
 
         var yaml = Encoding.UTF8.GetString(bytes);
-        Assert.That(yaml, Does.Contain("Alice").And.Contain("Lviv"));
+        Assert.Contains("Alice", yaml);
+        Assert.Contains("Lviv", yaml);
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToBytesAsync_NonSeekableCsvToPdf_ReturnsPdf()
     {
         using var input = new NonSeekableStream(Utf8(Csv));
         var options = new PdfConversionOptions { SourceFormat = "csv", TargetFormat = "pdf" };
 
-        var bytes = await _converter.ConvertStreamToBytesAsync(input, options);
+        var bytes = await _converter.ConvertStreamToBytesAsync(input, options, TestContext.Current.CancellationToken);
 
-        Assert.That(Encoding.ASCII.GetString(bytes, 0, 5), Is.EqualTo("%PDF-"));
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(bytes, 0, 5));
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamAsync_NonSeekableCsvToJson_ReturnsReadableStreamAtStart()
     {
         using var input = new NonSeekableStream(Utf8(Csv));
 
-        using var output = await _converter.ConvertStreamAsync(input, CsvToJson());
+        using var output = await _converter.ConvertStreamAsync(input, CsvToJson(), TestContext.Current.CancellationToken);
         using var reader = new StreamReader(output);
-        var json = await reader.ReadToEndAsync();
+        var json = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
 
         using var doc = JsonDocument.Parse(json);
-        Assert.That(doc.RootElement.GetArrayLength(), Is.EqualTo(2));
+        Assert.Equal(2, doc.RootElement.GetArrayLength());
     }
 
     // ---- Seekable input keeps the 1.8 behaviour ----
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToStringAsync_SeekableStreamPositionedAtEnd_ConvertsWholeContent()
     {
         using var input = new MemoryStream(Utf8(Csv));
         input.Seek(0, SeekOrigin.End);
 
-        var json = await _converter.ConvertStreamToStringAsync(input, CsvToJson());
+        var json = await _converter.ConvertStreamToStringAsync(input, CsvToJson(), TestContext.Current.CancellationToken);
 
         using var doc = JsonDocument.Parse(json);
-        Assert.That(doc.RootElement.GetArrayLength(), Is.EqualTo(2));
+        Assert.Equal(2, doc.RootElement.GetArrayLength());
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToStringAsync_Always_LeavesInputStreamOpen()
     {
         using var input = new NonSeekableStream(Utf8(Csv));
 
-        await _converter.ConvertStreamToStringAsync(input, CsvToJson());
+        await _converter.ConvertStreamToStringAsync(input, CsvToJson(), TestContext.Current.CancellationToken);
 
-        Assert.That(input.WasDisposed, Is.False);
+        Assert.False(input.WasDisposed);
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToStringAsync_Utf8BomCsv_StripsBomFromFirstHeader()
     {
         var bytes = Encoding.UTF8.GetPreamble().Concat(Utf8(Csv)).ToArray();
         using var input = new MemoryStream(bytes);
 
-        var json = await _converter.ConvertStreamToStringAsync(input, CsvToJson());
+        var json = await _converter.ConvertStreamToStringAsync(input, CsvToJson(), TestContext.Current.CancellationToken);
 
         using var doc = JsonDocument.Parse(json);
-        Assert.That(doc.RootElement[0].TryGetProperty("Name", out _), Is.True);
+        Assert.True(doc.RootElement[0].TryGetProperty("Name", out _));
     }
 
     // ---- XML encoding comes from the XML declaration, not from a UTF-8 guess ----
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToStringAsync_Latin1DeclaredXml_DecodesAccentedCharacters()
     {
         var xml = """
@@ -140,53 +139,54 @@ public class StreamConverterTests
         using var input = new MemoryStream(Encoding.Latin1.GetBytes(xml));
         var options = new JsonConversionOptions { SourceFormat = "xml", TargetFormat = "json" };
 
-        var json = await _converter.ConvertStreamToStringAsync(input, options);
+        var json = await _converter.ConvertStreamToStringAsync(input, options, TestContext.Current.CancellationToken);
 
-        Assert.That(json, Does.Contain("Bogotá").And.Contain("Zürich"));
+        Assert.Contains("Bogotá", json);
+        Assert.Contains("Zürich", json);
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToStringAsync_XmlToJson_ReturnsDocumentTree()
     {
         using var input = new MemoryStream(Utf8(Xml));
         var options = new JsonConversionOptions { SourceFormat = "xml", TargetFormat = "json" };
 
-        var json = await _converter.ConvertStreamToStringAsync(input, options);
+        var json = await _converter.ConvertStreamToStringAsync(input, options, TestContext.Current.CancellationToken);
 
         using var doc = JsonDocument.Parse(json);
-        Assert.That(doc.RootElement.GetProperty("people").GetProperty("person").GetArrayLength(), Is.EqualTo(2));
+        Assert.Equal(2, doc.RootElement.GetProperty("people").GetProperty("person").GetArrayLength());
     }
 
     // ---- Unsupported formats ----
 
-    [Test]
-    public void ConvertStreamToStringAsync_UnsupportedTargetFormat_ThrowsNotSupportedException()
+    [Fact]
+    public async Task ConvertStreamToStringAsync_UnsupportedTargetFormat_ThrowsNotSupportedException()
     {
         using var input = new MemoryStream(Utf8(Csv));
         var options = new ConversionOptions { SourceFormat = "csv", TargetFormat = "toml" };
 
-        Assert.ThrowsAsync<NotSupportedException>(() => _converter.ConvertStreamToStringAsync(input, options));
+        await Assert.ThrowsAsync<NotSupportedException>(() => _converter.ConvertStreamToStringAsync(input, options, TestContext.Current.CancellationToken));
     }
 
-    [Test]
-    public void ConvertStreamToStringAsync_UnsupportedSourceFormat_ThrowsNotSupportedException()
+    [Fact]
+    public async Task ConvertStreamToStringAsync_UnsupportedSourceFormat_ThrowsNotSupportedException()
     {
         using var input = new MemoryStream(Utf8(Csv));
         var options = new ConversionOptions { SourceFormat = "xlsx", TargetFormat = "json" };
 
-        Assert.ThrowsAsync<NotSupportedException>(() => _converter.ConvertStreamToStringAsync(input, options));
+        await Assert.ThrowsAsync<NotSupportedException>(() => _converter.ConvertStreamToStringAsync(input, options, TestContext.Current.CancellationToken));
     }
 
-    [Test]
+    [Fact]
     public async Task ConvertStreamToStringAsync_CsvToXml_ProducesWellFormedXml()
     {
         using var input = new MemoryStream(Utf8(Csv));
         var options = new XmlConversionOptions { SourceFormat = "csv", TargetFormat = "xml" };
 
-        var xml = await _converter.ConvertStreamToStringAsync(input, options);
+        var xml = await _converter.ConvertStreamToStringAsync(input, options, TestContext.Current.CancellationToken);
 
         var doc = XDocument.Parse(xml);
-        Assert.That(doc.Root, Is.Not.Null);
-        Assert.That(xml, Does.Contain("Alice"));
+        Assert.NotNull(doc.Root);
+        Assert.Contains("Alice", xml);
     }
 }

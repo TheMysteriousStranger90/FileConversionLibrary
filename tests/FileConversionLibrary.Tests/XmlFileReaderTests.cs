@@ -6,22 +6,17 @@ using FileConversionLibrary.Readers;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
-public class XmlFileReaderTests
+public sealed class XmlFileReaderTests : IDisposable
 {
     private string _tempDirectory = null!;
     private XmlFileReader _reader = null!;
-
-    [SetUp]
-    public void SetUp()
+    public XmlFileReaderTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "fcl-xmlreader-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
         _reader = new XmlFileReader();
     }
-
-    [TearDown]
-    public void TearDown()
+    public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))
         {
@@ -38,7 +33,7 @@ public class XmlFileReaderTests
 
     // ---- Valid input keeps working ----
 
-    [Test]
+    [Fact]
     public async Task ReadAsync_ValidXml_ReturnsDocumentHeadersAndRows()
     {
         var path = WriteFile("valid.xml", """
@@ -51,13 +46,13 @@ public class XmlFileReaderTests
 
         var result = await _reader.ReadAsync(path);
 
-        Assert.That(result.RootElementName, Is.EqualTo("products"));
-        Assert.That(result.Headers, Is.EquivalentTo(new[] { "attr_id", "name", "price" }));
-        Assert.That(result.Rows, Has.Count.EqualTo(2));
-        Assert.That(result.Document.Root!.Elements("product").Count(), Is.EqualTo(2));
+        Assert.Equal("products", result.RootElementName);
+        Assert.Equal((new[] { "attr_id", "name", "price" }).OrderBy(x => x), (result.Headers).OrderBy(x => x));
+        Assert.Equal(2, result.Rows.Count);
+        Assert.Equal(2, result.Document.Root!.Elements("product").Count());
     }
 
-    [Test]
+    [Fact]
     public async Task ReadAsync_EscapedCharacters_KeepsDecodedText()
     {
         var path = WriteFile("escaped.xml",
@@ -66,13 +61,13 @@ public class XmlFileReaderTests
         var result = await _reader.ReadAsync(path);
 
         var texts = result.Document.Root!.Elements("item").Select(e => e.Element("text")!.Value).ToList();
-        Assert.That(texts[0], Is.EqualTo("a <b> & c"));
+        Assert.Equal("a <b> & c", texts[0]);
     }
 
     // ---- DTD processing is prohibited (XXE / entity expansion) ----
 
-    [Test]
-    public void ReadAsync_InternalEntityDeclaration_ThrowsXmlException()
+    [Fact]
+    public async Task ReadAsync_InternalEntityDeclaration_ThrowsXmlException()
     {
         var path = WriteFile("entity.xml", """
             <?xml version="1.0"?>
@@ -80,11 +75,11 @@ public class XmlFileReaderTests
             <root><item><value>&injected;</value></item><item><value>2</value></item></root>
             """);
 
-        Assert.ThrowsAsync<XmlException>(() => _reader.ReadAsync(path));
+        await Assert.ThrowsAsync<XmlException>(() => _reader.ReadAsync(path));
     }
 
-    [Test]
-    public void ReadAsync_BillionLaughs_ThrowsXmlException()
+    [Fact]
+    public async Task ReadAsync_BillionLaughs_ThrowsXmlException()
     {
         var path = WriteFile("lol.xml", """
             <?xml version="1.0"?>
@@ -97,11 +92,11 @@ public class XmlFileReaderTests
             <lolz><a>&lol3;</a><a>x</a></lolz>
             """);
 
-        Assert.ThrowsAsync<XmlException>(() => _reader.ReadAsync(path));
+        await Assert.ThrowsAsync<XmlException>(() => _reader.ReadAsync(path));
     }
 
-    [Test]
-    public void ReadAsync_ExternalEntity_ThrowsAndDoesNotReadReferencedFile()
+    [Fact]
+    public async Task ReadAsync_ExternalEntity_ThrowsAndDoesNotReadReferencedFile()
     {
         var secretPath = WriteFile("secret.txt", "TOP-SECRET-CONTENT");
         var secretUri = new Uri(secretPath).AbsoluteUri;
@@ -111,13 +106,13 @@ public class XmlFileReaderTests
             <root><item><value>&xxe;</value></item><item><value>2</value></item></root>
             """);
 
-        var ex = Assert.ThrowsAsync<XmlException>(() => _reader.ReadAsync(path));
+        var ex = await Assert.ThrowsAsync<XmlException>(() => _reader.ReadAsync(path));
 
-        Assert.That(ex!.Message, Does.Not.Contain("TOP-SECRET-CONTENT"));
+        Assert.DoesNotContain("TOP-SECRET-CONTENT", ex!.Message);
     }
 
-    [Test]
-    public void ReadAsync_DoctypeWithoutEntities_ThrowsXmlException()
+    [Fact]
+    public async Task ReadAsync_DoctypeWithoutEntities_ThrowsXmlException()
     {
         var path = WriteFile("doctype.xml", """
             <?xml version="1.0"?>
@@ -125,11 +120,11 @@ public class XmlFileReaderTests
             <root><item><value>1</value></item><item><value>2</value></item></root>
             """);
 
-        Assert.ThrowsAsync<XmlException>(() => _reader.ReadAsync(path));
+        await Assert.ThrowsAsync<XmlException>(() => _reader.ReadAsync(path));
     }
 
-    [Test]
-    public void ConvertXmlToJsonAsync_DtdInInput_ThrowsFileConversionExceptionAndWritesNothing()
+    [Fact]
+    public async Task ConvertXmlToJsonAsync_DtdInInput_ThrowsFileConversionExceptionAndWritesNothing()
     {
         var input = WriteFile("entity.xml", """
             <?xml version="1.0"?>
@@ -139,14 +134,14 @@ public class XmlFileReaderTests
         var output = Path.Combine(_tempDirectory, "out.json");
         var converter = new FileConverter();
 
-        var ex = Assert.ThrowsAsync<FileConversionException>(() => converter.ConvertXmlToJsonAsync(input, output));
+        var ex = await Assert.ThrowsAsync<FileConversionException>(() => converter.ConvertXmlToJsonAsync(input, output, null, TestContext.Current.CancellationToken));
 
-        Assert.That(ex!.InnerException, Is.InstanceOf<XmlException>());
-        Assert.That(File.Exists(output), Is.False);
+        Assert.IsAssignableFrom<XmlException>(ex!.InnerException);
+        Assert.False(File.Exists(output));
     }
 
-    [Test]
-    public void ConvertStreamToStringAsync_DtdInInput_ThrowsXmlException()
+    [Fact]
+    public async Task ConvertStreamToStringAsync_DtdInInput_ThrowsXmlException()
     {
         var xml = """
             <?xml version="1.0"?>
@@ -161,12 +156,12 @@ public class XmlFileReaderTests
         };
         var converter = new FileConverter();
 
-        Assert.ThrowsAsync<XmlException>(() => converter.ConvertStreamToStringAsync(input, options));
+        await Assert.ThrowsAsync<XmlException>(() => converter.ConvertStreamToStringAsync(input, options, TestContext.Current.CancellationToken));
     }
 
     // ---- Lenient fallback for malformed (non-DTD) XML is kept ----
 
-    [Test]
+    [Fact]
     public async Task ReadAsync_MalformedXmlWithoutDtd_UsesFallbackParser()
     {
         var path = WriteFile("malformed.xml",
@@ -174,7 +169,7 @@ public class XmlFileReaderTests
 
         var result = await _reader.ReadAsync(path);
 
-        Assert.That(result.Rows, Is.Not.Empty);
+        Assert.NotEmpty(result.Rows);
     }
 
     // ---- The handler hears about failures only, never about successful recovery ----
@@ -186,7 +181,7 @@ public class XmlFileReaderTests
         public void Handle(Exception exception) => Received.Add(exception);
     }
 
-    [Test]
+    [Fact]
     public async Task ReadAsync_MalformedXmlRecoveredByFallback_DoesNotNotifyHandler()
     {
         var handler = new CountingHandler();
@@ -194,17 +189,17 @@ public class XmlFileReaderTests
 
         await new XmlFileReader(handler).ReadAsync(path);
 
-        Assert.That(handler.Received, Is.Empty);
+        Assert.Empty(handler.Received);
     }
 
-    [Test]
-    public void ReadAsync_DtdDocument_NotifiesHandlerOnce()
+    [Fact]
+    public async Task ReadAsync_DtdDocument_NotifiesHandlerOnce()
     {
         var handler = new CountingHandler();
         var path = WriteFile("dtd.xml", "<!DOCTYPE r [<!ENTITY e \"x\">]><r><a>&e;</a><a>2</a></r>");
 
-        Assert.ThrowsAsync<XmlException>(() => new XmlFileReader(handler).ReadAsync(path));
+        await Assert.ThrowsAsync<XmlException>(() => new XmlFileReader(handler).ReadAsync(path));
 
-        Assert.That(handler.Received, Has.Count.EqualTo(1));
+        Assert.Single(handler.Received);
     }
 }

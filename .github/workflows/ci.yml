@@ -28,15 +28,17 @@ jobs:
       - name: Build (Release)
         run: dotnet build FileConversionLibrary.slnx -c Release --no-restore
 
+      # Microsoft Testing Platform (global.json "test.runner"): xUnit v3 + coverlet.MTP + TrxReport
       - name: Run unit tests
         run: |
-          dotnet test FileConversionLibrary.slnx \
+          dotnet test --solution FileConversionLibrary.slnx \
             -c Release \
             --no-build \
-            --logger "trx;LogFileName=test-results.trx" \
             --results-directory ./TestResults \
-            --collect:"XPlat Code Coverage" \
-            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+            --report-trx \
+            --report-trx-filename test-results.trx \
+            --coverlet \
+            --coverlet-output-format opencover
 
       - name: Pack and validate package against the 1.8.0 baseline
         run: dotnet pack src/FileConversionLibrary/FileConversionLibrary.csproj -c Release --no-build -o ./artifacts
@@ -54,7 +56,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-reports
-          path: ./TestResults/**/coverage.opencover.xml
+          path: ./TestResults/**/coverage.opencover*.xml
           retention-days: 30
 
       - name: Build summary

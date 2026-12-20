@@ -13,7 +13,6 @@ namespace FileConversionLibrary.Tests;
 /// Every .docx the library produces must be valid against the Office Open XML schema, so that Word opens it
 /// without "repairing" it and strict consumers (LibreOffice, Google Docs, OpenXml-based tools) accept it.
 /// </summary>
-[TestFixture]
 public class WordSchemaValidationTests
 {
     private static readonly CsvData Csv = new()
@@ -36,11 +35,12 @@ public class WordSchemaValidationTests
         Rows = [["1", "Widget", "<b>x</b>"], ["2", "Gadget", "y"]]
     };
 
-    private static IEnumerable<TestCaseData> OptionCombinations()
+    // Keyed by a readable name so every combination is its own, separately reported test case.
+    private static readonly Dictionary<string, Func<WordConversionOptions?>> OptionCombinations = new()
     {
-        yield return new TestCaseData(null).SetName("{m}(no options)");
-        yield return new TestCaseData(new WordConversionOptions()).SetName("{m}(defaults)");
-        yield return new TestCaseData(new WordConversionOptions
+        ["no options"] = () => null,
+        ["defaults"] = () => new WordConversionOptions(),
+        ["landscape, numbers, colors, stats"] = () => new WordConversionOptions
         {
             PageOrientation = "Landscape",
             IncludeRowNumbers = true,
@@ -48,20 +48,19 @@ public class WordSchemaValidationTests
             IncludeTimestamp = true,
             IncludeStatistics = true,
             Title = "Report"
-        }).SetName("{m}(landscape, numbers, colors, stats)");
-        yield return new TestCaseData(new WordConversionOptions { AddBorders = false, AddHeaderRow = false })
-            .SetName("{m}(no borders, no header)");
-        yield return new TestCaseData(new WordConversionOptions { FormatAsHierarchy = true })
-            .SetName("{m}(hierarchy)");
-        yield return new TestCaseData(new WordConversionOptions { UseTable = false })
-            .SetName("{m}(paragraphs)");
-        yield return new TestCaseData(new WordConversionOptions
+        },
+        ["no borders, no header"] = () => new WordConversionOptions { AddBorders = false, AddHeaderRow = false },
+        ["hierarchy"] = () => new WordConversionOptions { FormatAsHierarchy = true },
+        ["paragraphs"] = () => new WordConversionOptions { UseTable = false },
+        ["fixed table, no wrap, cdata, comments"] = () => new WordConversionOptions
         {
             AutoFitTable = false,
             WrapText = false,
             CustomProperties = { ["includeCData"] = true, ["includeComments"] = true, ["headerStyle"] = "Dark" }
-        }).SetName("{m}(fixed table, no wrap, cdata, comments)");
-    }
+        }
+    };
+
+    public static TheoryData<string> Combinations => new(OptionCombinations.Keys);
 
     private static List<string> Validate(byte[] docx)
     {
@@ -73,29 +72,31 @@ public class WordSchemaValidationTests
             .ToList();
     }
 
-    [TestCaseSource(nameof(OptionCombinations))]
-    public void ConvertCsvToWord_AnyOptions_ProducesSchemaValidDocument(WordConversionOptions? options)
+    [Theory]
+    [MemberData(nameof(Combinations))]
+    public void ConvertCsvToWord_AnyOptions_ProducesSchemaValidDocument(string combination)
     {
-        var docx = new FileConverter().ConvertCsvToWord(Csv, options);
+        var docx = new FileConverter().ConvertCsvToWord(Csv, OptionCombinations[combination]());
 
-        Assert.That(Validate(docx), Is.Empty);
+        Assert.Empty(Validate(docx));
     }
 
-    [TestCaseSource(nameof(OptionCombinations))]
-    public void ConvertXmlToWord_AnyOptions_ProducesSchemaValidDocument(WordConversionOptions? options)
+    [Theory]
+    [MemberData(nameof(Combinations))]
+    public void ConvertXmlToWord_AnyOptions_ProducesSchemaValidDocument(string combination)
     {
-        var docx = new FileConverter().ConvertXmlToWord(Xml(), options);
+        var docx = new FileConverter().ConvertXmlToWord(Xml(), OptionCombinations[combination]());
 
-        Assert.That(Validate(docx), Is.Empty);
+        Assert.Empty(Validate(docx));
     }
 
-    [Test]
+    [Fact]
     public void ConvertXmlToWord_DocumentOnly_ProducesSchemaValidDocument()
     {
         var data = new XmlData { Document = XDocument.Parse("<root><a x=\"1\">text</a><b><c>deep</c></b></root>") };
 
         var docx = new FileConverter().ConvertXmlToWord(data, new WordConversionOptions());
 
-        Assert.That(Validate(docx), Is.Empty);
+        Assert.Empty(Validate(docx));
     }
 }

@@ -4,16 +4,13 @@ using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
 public class XmlToCsvConverterTests
 {
     private XmlToCsvConverter _converter = null!;
     private XmlData _simpleXmlData = null!;
     private XmlData _nestedXmlData = null!;
     private XmlData _emptyXmlData = null!;
-
-    [SetUp]
-    public void SetUp()
+    public XmlToCsvConverterTests()
     {
         _converter = new XmlToCsvConverter();
 
@@ -53,13 +50,13 @@ public class XmlToCsvConverterTests
 
     // ---- Argument guards ----
 
-    [Test]
+    [Fact]
     public void Convert_NullInput_ThrowsArgumentException()
     {
         Assert.Throws<ArgumentException>(() => _converter.Convert(null!));
     }
 
-    [Test]
+    [Fact]
     public void Convert_NullDocument_ThrowsArgumentException()
     {
         var data = new XmlData { Document = null! };
@@ -68,44 +65,44 @@ public class XmlToCsvConverterTests
 
     // ---- Default behaviour ----
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_ProducesValidCsv()
     {
         var result = _converter.Convert(_simpleXmlData);
-        Assert.That(result, Is.Not.Null);
-        Assert.That(result.Length, Is.GreaterThan(0));
-        Assert.That(result, Does.Contain(","));
+        Assert.NotNull(result);
+        Assert.NotEmpty(result);
+        Assert.Contains(",", result);
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_IncludesHeaders()
     {
         var result = _converter.Convert(_simpleXmlData);
         var lines = result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-        Assert.That(lines.Length, Is.GreaterThanOrEqualTo(2)); // At least header + 1 row
-        Assert.That(lines[0], Does.Contain("id")); // Attribute with @ prefix
-        Assert.That(lines[0], Does.Contain("name"));
-        Assert.That(lines[0], Does.Contain("price"));
+        Assert.True(lines.Length >= 2, $"Expected {lines.Length} >= 2"); // At least header + 1 row
+        Assert.Contains("id", lines[0]); // Attribute with @ prefix
+        Assert.Contains("name", lines[0]);
+        Assert.Contains("price", lines[0]);
     }
 
-    [Test]
+    [Fact]
     public void Convert_DefaultOptions_CorrectRowCount()
     {
         var result = _converter.Convert(_simpleXmlData);
         var lines = result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-        Assert.That(lines.Length, Is.EqualTo(3)); // Header + 2 data rows
+        Assert.Equal(3, lines.Length); // Header + 2 data rows
     }
 
-    [Test]
+    [Fact]
     public void Convert_NestedXml_FlattensStructure()
     {
         var result = _converter.Convert(_nestedXmlData);
-        Assert.That(result, Does.Contain("first")); // Dot notation for nested
+        Assert.Contains("first", result); // Dot notation for nested
     }
 
     // ---- Options testing ----
 
-    [Test]
+    [Fact]
     public void Convert_CustomDelimiter_UsesSemicolon()
     {
         var options = new Dictionary<string, object>
@@ -113,10 +110,10 @@ public class XmlToCsvConverterTests
             ["delimiter"] = ';'
         };
         var result = _converter.Convert(_simpleXmlData, options);
-        Assert.That(result, Does.Contain(";"));
+        Assert.Contains(";", result);
     }
 
-    [Test]
+    [Fact]
     public void Convert_NoHeaders_OmitsHeaderRow()
     {
         var options = new Dictionary<string, object>
@@ -125,10 +122,10 @@ public class XmlToCsvConverterTests
         };
         var result = _converter.Convert(_simpleXmlData, options);
         var lines = result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-        Assert.That(lines.Length, Is.EqualTo(2)); // Only data rows
+        Assert.Equal(2, lines.Length); // Only data rows
     }
 
-    [Test]
+    [Fact]
     public void Convert_QuoteValues_AddsQuotes()
     {
         var options = new Dictionary<string, object>
@@ -136,36 +133,36 @@ public class XmlToCsvConverterTests
             ["quoteValues"] = true
         };
         var result = _converter.Convert(_simpleXmlData, options);
-        Assert.That(result, Is.Not.Null);
-        Assert.That(result.Length, Is.GreaterThan(0)); // Should have quotes
+        Assert.NotNull(result);
+        Assert.NotEmpty(result); // Should have quotes
     }
 
     // ---- Edge cases ----
 
-    [Test]
+    [Fact]
     public void Convert_EmptyXml_ReturnsEmptyString()
     {
         var result = _converter.Convert(_emptyXmlData);
-        Assert.That(result, Is.Empty);
+        Assert.Empty(result);
     }
 
-    [Test]
+    [Fact]
     public void Convert_SingleElement_ProducesValidCsv()
     {
         var singleXml = @"<?xml version=""1.0""?><root><item><value>123</value></item></root>";
         var data = new XmlData { Document = XDocument.Parse(singleXml) };
         var result = _converter.Convert(data);
         var lines = result.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-        Assert.That(lines.Length, Is.EqualTo(2)); // Header + 1 row
+        Assert.Equal(2, lines.Length); // Header + 1 row
     }
 
-    [Test]
+    [Fact]
     public void Convert_AttributesOnly_IncludesAttributes()
     {
         var attrXml = @"<?xml version=""1.0""?><root><item id=""1"" code=""A""/></root>";
         var data = new XmlData { Document = XDocument.Parse(attrXml) };
         var result = _converter.Convert(data);
-        Assert.That(result, Does.Contain("id"));
-        Assert.That(result, Does.Contain("code"));
+        Assert.Contains("id", result);
+        Assert.Contains("code", result);
     }
 }

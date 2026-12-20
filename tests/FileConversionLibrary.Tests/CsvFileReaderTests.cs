@@ -3,22 +3,17 @@ using FileConversionLibrary.Readers;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
-public class CsvFileReaderTests
+public sealed class CsvFileReaderTests : IDisposable
 {
     private string _tempDirectory = null!;
     private CsvFileReader _reader = null!;
-
-    [SetUp]
-    public void SetUp()
+    public CsvFileReaderTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "fcl-csvreader-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
         _reader = new CsvFileReader();
     }
-
-    [TearDown]
-    public void TearDown()
+    public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))
         {
@@ -33,45 +28,51 @@ public class CsvFileReaderTests
         return path;
     }
 
-    [TestCase(",")]
-    [TestCase(";")]
-    [TestCase("\t")]
-    [TestCase("|")]
+    [Theory]
+
+    [InlineData(",")]
+
+    [InlineData(";")]
+
+    [InlineData("\t")]
+
+    [InlineData("|")]
     public async Task ReadAsync_DelimiterInFile_IsDetected(string delimiter)
     {
         var path = WriteFile($"Name{delimiter}Age\nAlice{delimiter}30\nBob{delimiter}25\n");
 
         var result = await _reader.ReadAsync(path);
 
-        Assert.That(result.Headers, Is.EqualTo(new[] { "Name", "Age" }));
-        Assert.That(result.Rows, Has.Count.EqualTo(2));
-        Assert.That(result.Rows[1], Is.EqualTo(new[] { "Bob", "25" }));
+        Assert.Equal(new[] { "Name", "Age" }, result.Headers);
+        Assert.Equal(2, result.Rows.Count);
+        Assert.Equal(new[] { "Bob", "25" }, result.Rows[1]);
     }
 
-    [Test]
+    [Fact]
     public async Task ReadAsync_QuotedFieldsWithDelimiterAndNewline_KeepsFieldIntact()
     {
         var path = WriteFile("Name,Note\n\"Doe, John\",\"line1\nline2\"\nJane,plain\n");
 
         var result = await _reader.ReadAsync(path);
 
-        Assert.That(result.Rows[0][0], Is.EqualTo("Doe, John"));
-        Assert.That(result.Rows[0][1], Does.Contain("line1").And.Contain("line2"));
-        Assert.That(result.Rows, Has.Count.EqualTo(2));
+        Assert.Equal("Doe, John", result.Rows[0][0]);
+        Assert.Contains("line1", result.Rows[0][1]);
+        Assert.Contains("line2", result.Rows[0][1]);
+        Assert.Equal(2, result.Rows.Count);
     }
 
-    [Test]
+    [Fact]
     public async Task ReadAsync_Utf8BomAndCyrillic_ReadsHeadersWithoutBom()
     {
         var path = WriteFile("Имя,Город\nОлена,Київ\n", new UTF8Encoding(true));
 
         var result = await _reader.ReadAsync(path);
 
-        Assert.That(result.Headers[0], Is.EqualTo("Имя"));
-        Assert.That(result.Rows[0][1], Is.EqualTo("Київ"));
+        Assert.Equal("Имя", result.Headers[0]);
+        Assert.Equal("Київ", result.Rows[0][1]);
     }
 
-    [Test]
+    [Fact]
     public async Task ReadAsync_DelimiterOnlyAfterFifthLine_DetectsFromFirstLines()
     {
         var builder = new StringBuilder("A;B\n");
@@ -84,24 +85,24 @@ public class CsvFileReaderTests
 
         var result = await _reader.ReadAsync(path);
 
-        Assert.That(result.Headers, Is.EqualTo(new[] { "A", "B" }));
-        Assert.That(result.Rows, Has.Count.EqualTo(1000));
+        Assert.Equal(new[] { "A", "B" }, result.Headers);
+        Assert.Equal(1000, result.Rows.Count);
     }
 
-    [Test]
-    public void ReadAsync_EmptyFile_ThrowsInvalidDataException()
+    [Fact]
+    public async Task ReadAsync_EmptyFile_ThrowsInvalidDataException()
     {
         var path = WriteFile(string.Empty);
 
-        Assert.ThrowsAsync<InvalidDataException>(() => _reader.ReadAsync(path));
+        await Assert.ThrowsAsync<InvalidDataException>(() => _reader.ReadAsync(path));
     }
 
-    [Test]
-    public void ReadAsync_MissingFile_ThrowsFileNotFoundException()
+    [Fact]
+    public async Task ReadAsync_MissingFile_ThrowsFileNotFoundException()
     {
         var path = Path.Combine(_tempDirectory, "missing.csv");
 
-        Assert.ThrowsAsync<FileNotFoundException>(() => _reader.ReadAsync(path));
+        await Assert.ThrowsAsync<FileNotFoundException>(() => _reader.ReadAsync(path));
     }
 
     // ---- The handler hears about failures only, never about successful recovery ----
@@ -113,7 +114,7 @@ public class CsvFileReaderTests
         public void Handle(Exception exception) => Received.Add(exception);
     }
 
-    [Test]
+    [Fact]
     public async Task ReadAsync_RaggedRowsRecoveredByCustomParser_DoesNotNotifyHandler()
     {
         var handler = new CountingHandler();
@@ -121,18 +122,18 @@ public class CsvFileReaderTests
 
         var result = await new CsvFileReader(handler).ReadAsync(path);
 
-        Assert.That(result.Rows, Is.Not.Empty);
-        Assert.That(handler.Received, Is.Empty);
+        Assert.NotEmpty(result.Rows);
+        Assert.Empty(handler.Received);
     }
 
-    [Test]
-    public void ReadAsync_MissingFile_NotifiesHandlerOnce()
+    [Fact]
+    public async Task ReadAsync_MissingFile_NotifiesHandlerOnce()
     {
         var handler = new CountingHandler();
 
-        Assert.ThrowsAsync<FileNotFoundException>(
+        await Assert.ThrowsAsync<FileNotFoundException>(
             () => new CsvFileReader(handler).ReadAsync(Path.Combine(_tempDirectory, "missing.csv")));
 
-        Assert.That(handler.Received, Has.Count.EqualTo(1));
+        Assert.Single(handler.Received);
     }
 }

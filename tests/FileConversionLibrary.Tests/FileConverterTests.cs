@@ -11,21 +11,16 @@ using FileConversionLibrary.Writers;
 
 namespace FileConversionLibrary.Tests;
 
-[TestFixture]
-[NonParallelizable] // redirects the process-wide Console.Out/Console.Error
-public class FileConverterTests
+[Collection(ConsoleRedirection.Name)] // redirects the process-wide Console.Out/Console.Error
+public sealed class FileConverterTests : IDisposable
 {
     private string _tempDirectory = null!;
-
-    [SetUp]
-    public void SetUp()
+    public FileConverterTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "fcl-facade-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
     }
-
-    [TearDown]
-    public void TearDown()
+    public void Dispose()
     {
         if (Directory.Exists(_tempDirectory))
         {
@@ -51,7 +46,7 @@ public class FileConverterTests
         return path;
     }
 
-    private static (string Out, string Error) CaptureConsole(Action action)
+    private static async Task<(string Out, string Error)> CaptureConsoleAsync(Func<Task> action)
     {
         var originalOut = Console.Out;
         var originalError = Console.Error;
@@ -61,7 +56,7 @@ public class FileConverterTests
         Console.SetError(capturedError);
         try
         {
-            action();
+            await action();
         }
         finally
         {
@@ -74,60 +69,62 @@ public class FileConverterTests
 
     // ---- No console output from a library ----
 
-    [Test]
-    public void DefaultConstructor_FailingConversion_WritesNothingToConsole()
+    [Fact]
+    public async Task DefaultConstructor_FailingConversion_WritesNothingToConsole()
     {
         var converter = new FileConverter();
         var missing = Path.Combine(_tempDirectory, "missing.csv");
+        var output = Path.Combine(_tempDirectory, "out.json");
 
-        var (output, error) = CaptureConsole(() => Assert.ThrowsAsync<FileConversionException>(
-            () => converter.ConvertCsvToJsonAsync(missing, Path.Combine(_tempDirectory, "out.json"))));
+        var (stdout, stderr) = await CaptureConsoleAsync(() => Assert.ThrowsAsync<FileConversionException>(
+            () => converter.ConvertCsvToJsonAsync(missing, output, null, TestContext.Current.CancellationToken)));
 
-        Assert.That(output + error, Is.Empty);
+        Assert.Empty(stdout + stderr);
     }
 
-    [Test]
-    public void DefaultConstructor_MalformedXmlFallback_WritesNothingToConsole()
+    [Fact]
+    public async Task DefaultConstructor_MalformedXmlFallback_WritesNothingToConsole()
     {
         var input = WriteFile("malformed.xml", "<root><item><name>A</name></item><item><name>B</name></item>");
+        var output = Path.Combine(_tempDirectory, "out.csv");
         var converter = new FileConverter();
 
-        var (output, error) = CaptureConsole(() =>
-            converter.ConvertXmlToCsvAsync(input, Path.Combine(_tempDirectory, "out.csv")).GetAwaiter().GetResult());
+        var (stdout, stderr) = await CaptureConsoleAsync(
+            () => converter.ConvertXmlToCsvAsync(input, output, null, TestContext.Current.CancellationToken));
 
-        Assert.That(output + error, Is.Empty);
+        Assert.Empty(stdout + stderr);
     }
 
     // ---- The exception handler is notified exactly once per failure ----
 
-    [Test]
-    public void FileConversion_MissingInput_NotifiesHandlerOnceAndWrapsCause()
+    [Fact]
+    public async Task FileConversion_MissingInput_NotifiesHandlerOnceAndWrapsCause()
     {
         var handler = new RecordingHandler();
         var missing = Path.Combine(_tempDirectory, "missing.csv");
         var output = Path.Combine(_tempDirectory, "out.json");
 
-        var ex = Assert.ThrowsAsync<FileConversionException>(() => WithHandler(handler).ConvertCsvToJsonAsync(missing, output));
+        var ex = await Assert.ThrowsAsync<FileConversionException>(() => WithHandler(handler).ConvertCsvToJsonAsync(missing, output, null, TestContext.Current.CancellationToken));
 
-        Assert.That(ex!.InnerException, Is.InstanceOf<FileNotFoundException>());
-        Assert.That(ex.Message, Is.EqualTo($"Failed to convert {missing} to {output}"));
-        Assert.That(handler.Received, Has.Count.EqualTo(1));
-        Assert.That(handler.Received.Single(), Is.SameAs(ex.InnerException));
+        Assert.IsAssignableFrom<FileNotFoundException>(ex!.InnerException);
+        Assert.Equal($"Failed to convert {missing} to {output}", ex.Message);
+        Assert.Single(handler.Received);
+        Assert.Same(ex.InnerException, handler.Received.Single());
     }
 
-    [Test]
-    public void FileConversion_DtdInXml_NotifiesHandlerOnce()
+    [Fact]
+    public async Task FileConversion_DtdInXml_NotifiesHandlerOnce()
     {
         var handler = new RecordingHandler();
         var input = WriteFile("dtd.xml", "<!DOCTYPE r [<!ENTITY e \"x\">]><r><a>&e;</a><a>2</a></r>");
 
-        Assert.ThrowsAsync<FileConversionException>(
-            () => WithHandler(handler).ConvertXmlToJsonAsync(input, Path.Combine(_tempDirectory, "out.json")));
+        await Assert.ThrowsAsync<FileConversionException>(
+            () => WithHandler(handler).ConvertXmlToJsonAsync(input, Path.Combine(_tempDirectory, "out.json"), null, TestContext.Current.CancellationToken));
 
-        Assert.That(handler.Received, Has.Count.EqualTo(1));
+        Assert.Single(handler.Received);
     }
 
-    [Test]
+    [Fact]
     public void InMemoryConversion_InvalidData_NotifiesHandlerOnce()
     {
         var handler = new RecordingHandler();
@@ -135,73 +132,73 @@ public class FileConverterTests
 
         Assert.Throws<ArgumentException>(() => WithHandler(handler).ConvertCsvToJson(data));
 
-        Assert.That(handler.Received, Has.Count.EqualTo(1));
+        Assert.Single(handler.Received);
     }
 
-    [Test]
-    public void StreamConversion_UnsupportedFormat_NotifiesHandlerOnce()
+    [Fact]
+    public async Task StreamConversion_UnsupportedFormat_NotifiesHandlerOnce()
     {
         var handler = new RecordingHandler();
         using var input = new MemoryStream(Encoding.UTF8.GetBytes("a,b\n1,2\n"));
         var options = new ConversionOptions { SourceFormat = "csv", TargetFormat = "toml" };
 
-        Assert.ThrowsAsync<NotSupportedException>(() => WithHandler(handler).ConvertStreamToStringAsync(input, options));
+        await Assert.ThrowsAsync<NotSupportedException>(() => WithHandler(handler).ConvertStreamToStringAsync(input, options, TestContext.Current.CancellationToken));
 
-        Assert.That(handler.Received, Has.Count.EqualTo(1));
+        Assert.Single(handler.Received);
     }
 
-    [Test]
+    [Fact]
     public async Task FileConversion_MalformedXmlRecoveredByFallback_DoesNotNotifyHandler()
     {
         var handler = new RecordingHandler();
         var input = WriteFile("malformed.xml", "<root><item><name>A</name></item><item><name>B</name></item>");
         var output = Path.Combine(_tempDirectory, "out.csv");
 
-        await WithHandler(handler).ConvertXmlToCsvAsync(input, output);
+        await WithHandler(handler).ConvertXmlToCsvAsync(input, output, null, TestContext.Current.CancellationToken);
 
-        Assert.That(File.Exists(output), Is.True);
-        Assert.That(handler.Received, Is.Empty);
+        Assert.True(File.Exists(output));
+        Assert.Empty(handler.Received);
     }
 
-    [Test]
+    [Fact]
     public async Task FileConversion_CsvWithExtraFields_DoesNotNotifyHandler()
     {
         var handler = new RecordingHandler();
         var input = WriteFile("ragged.csv", "a,b\n1,2,3\n4\n");
         var output = Path.Combine(_tempDirectory, "out.json");
 
-        await WithHandler(handler).ConvertCsvToJsonAsync(input, output);
+        await WithHandler(handler).ConvertCsvToJsonAsync(input, output, null, TestContext.Current.CancellationToken);
 
-        Assert.That(File.Exists(output), Is.True);
-        Assert.That(handler.Received, Is.Empty);
+        Assert.True(File.Exists(output));
+        Assert.Empty(handler.Received);
     }
 
     // ---- Output directory and file behaviour ----
 
-    [Test]
+    [Fact]
     public async Task FileConversion_MissingOutputDirectory_CreatesIt()
     {
         var input = WriteFile("in.csv", "a,b\n1,2\n");
         var output = Path.Combine(_tempDirectory, "nested", "deeper", "out.json");
 
-        await new FileConverter().ConvertCsvToJsonAsync(input, output);
+        await new FileConverter().ConvertCsvToJsonAsync(input, output, null, TestContext.Current.CancellationToken);
 
-        Assert.That(File.Exists(output), Is.True);
+        Assert.True(File.Exists(output));
     }
 
     // ---- Thread safety ----
 
-    [Test]
+    [Fact]
     public void GetInstance_ConcurrentCalls_ReturnTheSameInstance()
     {
         var instances = new ConcurrentBag<FileConverter>();
 
         Parallel.For(0, 64, _ => instances.Add(FileConverter.GetInstance()));
 
-        Assert.That(instances.Distinct().Count(), Is.EqualTo(1));
+        Assert.Single(instances.Distinct());
     }
 
-    [Test]
+    [Fact]
     public async Task FileConversion_ParallelConversionsOnOneInstance_AllProduceTheirOwnResult()
     {
         var converter = new FileConverter();
@@ -209,13 +206,13 @@ public class FileConverterTests
         {
             var input = WriteFile($"in{i}.csv", $"id,value\n{i},v{i}\n");
             var output = Path.Combine(_tempDirectory, $"out{i}.json");
-            await converter.ConvertCsvToJsonAsync(input, output);
-            using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(output));
+            await converter.ConvertCsvToJsonAsync(input, output, null, TestContext.Current.CancellationToken);
+            using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
             return (Expected: i, Actual: doc.RootElement[0].GetProperty("id").GetInt32());
         });
 
         var results = await Task.WhenAll(jobs);
 
-        Assert.That(results.All(r => r.Expected == r.Actual), Is.True);
+        Assert.True(results.All(r => r.Expected == r.Actual));
     }
 }

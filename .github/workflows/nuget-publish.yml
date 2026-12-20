@@ -72,7 +72,7 @@ jobs:
         run: dotnet build FileConversionLibrary.slnx -c Release --no-restore
 
       - name: Run tests
-        run: dotnet test FileConversionLibrary.slnx -c Release --no-build --verbosity normal
+        run: dotnet test --solution FileConversionLibrary.slnx -c Release --no-build
 
       - name: Pack NuGet package (with package validation against the 1.8.0 baseline)
         run: dotnet pack src/FileConversionLibrary/FileConversionLibrary.csproj -c Release --no-build -o ./artifacts
