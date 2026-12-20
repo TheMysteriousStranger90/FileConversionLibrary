@@ -6,48 +6,63 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to publish (e.g., 1.8.0)'
+        description: 'Version to publish (e.g., 1.9.0)'
         required: true
         type: string
+
+concurrency:
+  group: nuget-publish
+  cancel-in-progress: false
 
 jobs:
   publish:
     name: Build and Publish to NuGet
     runs-on: ubuntu-latest
+    # Must match the "Environment" field of the nuget.org Trusted Publishing policy
     environment: production
     permissions:
-      contents: write
-      packages: write
+      contents: write   # upload release assets
+      packages: write   # push to GitHub Packages
+      id-token: write   # GitHub OIDC token for nuget.org Trusted Publishing
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       - name: Extract version from tag
         id: get_version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            VERSION="${{ github.event.release.tag_name }}"
-            VERSION="${VERSION#v}"
+          if [ "$EVENT_NAME" = "release" ]; then
+            VERSION="${RELEASE_TAG#v}"
           else
-            VERSION="${{ github.event.inputs.version }}"
+            VERSION="$INPUT_VERSION"
           fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$VERSION' is not a valid SemVer version"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Publishing version: $VERSION"
 
       - name: Update project version
+        env:
+          VERSION: ${{ steps.get_version.outputs.version }}
         run: |
-          VERSION="${{ steps.get_version.outputs.version }}"
+          FILE_VERSION="${VERSION%%-*}.0"
           sed -i "s|<Version>.*</Version>|<Version>$VERSION</Version>|" src/FileConversionLibrary/FileConversionLibrary.csproj
-          sed -i "s|<AssemblyVersion>.*</AssemblyVersion>|<AssemblyVersion>$VERSION.0</AssemblyVersion>|" src/FileConversionLibrary/FileConversionLibrary.csproj
-          sed -i "s|<FileVersion>.*</FileVersion>|<FileVersion>$VERSION.0</FileVersion>|" src/FileConversionLibrary/FileConversionLibrary.csproj
+          sed -i "s|<AssemblyVersion>.*</AssemblyVersion>|<AssemblyVersion>$FILE_VERSION</AssemblyVersion>|" src/FileConversionLibrary/FileConversionLibrary.csproj
+          sed -i "s|<FileVersion>.*</FileVersion>|<FileVersion>$FILE_VERSION</FileVersion>|" src/FileConversionLibrary/FileConversionLibrary.csproj
           echo "Updated version to $VERSION"
 
       - name: Restore dependencies
@@ -59,52 +74,63 @@ jobs:
       - name: Run tests
         run: dotnet test FileConversionLibrary.slnx -c Release --no-build --verbosity normal
 
-      - name: Pack NuGet package
+      - name: Pack NuGet package (with package validation against the 1.8.0 baseline)
         run: dotnet pack src/FileConversionLibrary/FileConversionLibrary.csproj -c Release --no-build -o ./artifacts
 
-      - name: Publish to NuGet.org
-        run: dotnet nuget push ./artifacts/*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+      # Trusted Publishing: exchange the GitHub OIDC token for a short-lived (1 hour) nuget.org API key.
+      # Kept right before the push so the key cannot expire in between. No long-lived secret is stored.
+      - name: NuGet login (OIDC -> temporary API key)
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
 
-      - name: Add GitHub Packages source
-        run: |
-          dotnet nuget add source \
-            --username ${{ github.actor }} \
-            --password ${{ secrets.GITHUB_TOKEN }} \
-            --store-password-in-clear-text \
-            --name github \
-            "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
+      - name: Publish to NuGet.org
+        run: >-
+          dotnet nuget push ./artifacts/*.nupkg
+          --api-key "${{ steps.nuget_login.outputs.NUGET_API_KEY }}"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
 
       - name: Publish to GitHub Packages
-        run: dotnet nuget push ./artifacts/*.nupkg --source github --skip-duplicate
+        run: >-
+          dotnet nuget push ./artifacts/*.nupkg
+          --api-key "${{ secrets.GITHUB_TOKEN }}"
+          --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
+          --skip-duplicate
+          --no-symbols
 
       - name: Upload NuGet package artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nuget-package-${{ steps.get_version.outputs.version }}
-          path: ./artifacts/*.nupkg
+          path: |
+            ./artifacts/*.nupkg
+            ./artifacts/*.snupkg
           retention-days: 90
 
-      - name: Upload .nupkg to Release Assets
+      - name: Upload packages to Release Assets
         if: github.event_name == 'release'
-        uses: actions/upload-release-asset@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./artifacts/FileConversionLibrary.${{ steps.get_version.outputs.version }}.nupkg
-          asset_name: FileConversionLibrary.${{ steps.get_version.outputs.version }}.nupkg
-          asset_content_type: application/octet-stream
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" ./artifacts/*.nupkg ./artifacts/*.snupkg --clobber
 
       - name: Create release summary
+        env:
+          VERSION: ${{ steps.get_version.outputs.version }}
         run: |
-          echo "### NuGet Package Published :package:" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Package:** FileConversionLibrary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Version:** ${{ steps.get_version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **NuGet:** https://www.nuget.org/packages/FileConversionLibrary/${{ steps.get_version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **GitHub Packages:** https://github.com/${{ github.repository_owner }}/FileConversionLibrary/pkgs/nuget/FileConversionLibrary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "#### Installation" >> $GITHUB_STEP_SUMMARY
-          echo '```bash' >> $GITHUB_STEP_SUMMARY
-          echo "dotnet add package FileConversionLibrary --version ${{ steps.get_version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          {
+            echo "### NuGet Package Published :package:"
+            echo ""
+            echo "- **Package:** FileConversionLibrary"
+            echo "- **Version:** $VERSION"
+            echo "- **Publishing:** nuget.org Trusted Publishing (OIDC)"
+            echo "- **NuGet:** https://www.nuget.org/packages/FileConversionLibrary/$VERSION"
+            echo "- **GitHub Packages:** https://github.com/${{ github.repository_owner }}/FileConversionLibrary/pkgs/nuget/FileConversionLibrary"
+            echo ""
+            echo "#### Installation"
+            echo '```bash'
+            echo "dotnet add package FileConversionLibrary --version $VERSION"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
