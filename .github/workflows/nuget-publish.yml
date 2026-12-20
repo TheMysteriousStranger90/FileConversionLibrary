@@ -51,13 +51,13 @@ jobs:
           echo "Updated version to $VERSION"
 
       - name: Restore dependencies
-        run: dotnet restore FileConversionLibrary.sln
+        run: dotnet restore FileConversionLibrary.slnx
 
       - name: Build (Release)
-        run: dotnet build FileConversionLibrary.sln -c Release --no-restore
+        run: dotnet build FileConversionLibrary.slnx -c Release --no-restore
 
       - name: Run tests
-        run: dotnet test FileConversionLibrary.sln -c Release --no-build --verbosity normal
+        run: dotnet test FileConversionLibrary.slnx -c Release --no-build --verbosity normal
 
       - name: Pack NuGet package
         run: dotnet pack src/FileConversionLibrary/FileConversionLibrary.csproj -c Release --no-build -o ./artifacts
