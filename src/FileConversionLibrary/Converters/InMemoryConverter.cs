@@ -1,7 +1,7 @@
+using FileConversionLibrary.Enums;
+using FileConversionLibrary.Factories;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
-using FileConversionLibrary.Factories;
-using FileConversionLibrary.Enums;
 using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Converters;

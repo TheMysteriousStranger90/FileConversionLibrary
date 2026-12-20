@@ -1,8 +1,8 @@
-﻿using FileConversionLibrary.Interfaces;
-using FileConversionLibrary.Models;
 using System.Globalization;
 using System.Text;
 using CsvHelper.Configuration;
+using FileConversionLibrary.Interfaces;
+using FileConversionLibrary.Models;
 using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Readers;

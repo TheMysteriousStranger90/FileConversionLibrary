@@ -3,7 +3,7 @@
   <PropertyGroup>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageId>FileConversionLibrary</PackageId>
-    <Version>1.8.0</Version>
+    <Version>1.9.0</Version>
     <Title>FileConversionLibrary</Title>
     <Authors>Bohdan Harabadzhyu</Authors>
     <Description>FileConversionLibrary is a .NET library for converting files between different formats.
@@ -23,15 +23,21 @@
     <AssemblyDescription>Advanced file format conversion library for .NET</AssemblyDescription>
     <AssemblyCompany>Bohdan Harabadzhyu</AssemblyCompany>
     <AssemblyProduct>FileConversionLibrary</AssemblyProduct>
-    <AssemblyCopyright>Copyright 2025 Bohdan Harabadzhyu</AssemblyCopyright>
-    <AssemblyVersion>1.8.0.0</AssemblyVersion>
-    <FileVersion>1.8.0.0</FileVersion>
+    <AssemblyCopyright>Copyright 2025-2026 Bohdan Harabadzhyu</AssemblyCopyright>
+    <AssemblyVersion>1.9.0.0</AssemblyVersion>
+    <FileVersion>1.9.0.0</FileVersion>
     <!-- NU1507: CPM with multiple NuGet sources - source mapping not required -->
-    <!-- NU1701: iTextSharp targets .NETFramework, runs via compatibility on net9.0 -->
+    <!-- NU1701: iTextSharp targets .NETFramework, runs via compatibility on net10.0 -->
     <!-- CS0618: XmlData.Headers/Rows are [Obsolete] for external use; internal usage is intentional -->
     <!-- CA1805: Explicit false/null defaults are kept for API documentation clarity -->
     <!-- CA1305: StringBuilder.AppendLine($"...") in YAML/CSV structural string builders is locale-invariant -->
     <NoWarn>$(NoWarn);NU1507;NU1701;CS0618;CA1805;CA1305</NoWarn>
+  </PropertyGroup>
+
+  <!-- Package validation: every pack compares the public API with the published 1.8.0 baseline -->
+  <PropertyGroup>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>1.8.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,8 +1,8 @@
+using System.Text;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
-using FileConversionLibrary.Readers;
-using System.Text;
 using FileConversionLibrary.Models.Options;
+using FileConversionLibrary.Readers;
 
 namespace FileConversionLibrary.Converters;
 

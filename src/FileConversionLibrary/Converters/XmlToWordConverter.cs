@@ -1,4 +1,4 @@
-﻿using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using FileConversionLibrary.Interfaces;
@@ -225,7 +225,7 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
                     new RunProperties(
                         new RunFonts { Ascii = fontFamily },
                         new FontSize
-                            { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) }
+                        { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) }
                     )
                 ));
                 run.AppendChild(new Text(rowText));
@@ -255,13 +255,13 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
             var attrPara = body.AppendChild(new Paragraph(
                 new ParagraphProperties(
                     new Indentation
-                        { Left = ((level + 1) * 360).ToString(System.Globalization.CultureInfo.InvariantCulture) }
+                    { Left = ((level + 1) * 360).ToString(System.Globalization.CultureInfo.InvariantCulture) }
                 ),
                 new Run(
                     new RunProperties(
                         new RunFonts { Ascii = fontFamily },
                         new FontSize
-                            { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                        { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
                         new Italic()
                     ),
                     new Text($"@{attr.Name.LocalName}: {attr.Value}")
@@ -277,14 +277,14 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
                 var commentPara = body.AppendChild(new Paragraph(
                     new ParagraphProperties(
                         new Indentation
-                            { Left = ((level + 1) * 360).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                        { Left = ((level + 1) * 360).ToString(System.Globalization.CultureInfo.InvariantCulture) },
                         new ParagraphStyleId { Val = "Comment" }
                     ),
                     new Run(
                         new RunProperties(
                             new RunFonts { Ascii = fontFamily },
                             new FontSize
-                                { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                            { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
                             new Italic(),
                             new Color { Val = "808080" }
                         ),
@@ -307,13 +307,13 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
             var contentPara = body.AppendChild(new Paragraph(
                 new ParagraphProperties(
                     new Indentation
-                        { Left = ((level + 1) * 360).ToString(System.Globalization.CultureInfo.InvariantCulture) }
+                    { Left = ((level + 1) * 360).ToString(System.Globalization.CultureInfo.InvariantCulture) }
                 ),
                 new Run(
                     new RunProperties(
                         new RunFonts { Ascii = fontFamily },
                         new FontSize
-                            { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) }
+                        { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) }
                     ),
                     new Text($"Value: {textContent}")
                 )
@@ -332,13 +332,13 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
                 var cdataHeaderPara = body.AppendChild(new Paragraph(
                     new ParagraphProperties(
                         new Indentation
-                            { Left = ((level + 1) * 360).ToString(System.Globalization.CultureInfo.InvariantCulture) }
+                        { Left = ((level + 1) * 360).ToString(System.Globalization.CultureInfo.InvariantCulture) }
                     ),
                     new Run(
                         new RunProperties(
                             new RunFonts { Ascii = fontFamily },
                             new FontSize
-                                { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                            { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
                             new Bold()
                         ),
                         new Text("CDATA:")
@@ -474,7 +474,7 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
             if (headingSize < 22) headingSize = 22;
 
             headingRunProps.Append(new FontSize
-                { Val = (headingSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) });
+            { Val = (headingSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) });
 
             if (i <= 3)
             {

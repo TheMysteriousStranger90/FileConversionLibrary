@@ -1,4 +1,4 @@
-﻿namespace FileConversionLibrary.Models.Options;
+namespace FileConversionLibrary.Models.Options;
 
 public class CsvConversionOptions : ConversionOptions
 {

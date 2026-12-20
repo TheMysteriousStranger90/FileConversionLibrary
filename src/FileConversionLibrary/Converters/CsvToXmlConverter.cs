@@ -1,8 +1,8 @@
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
-using System.Globalization;
 
 namespace FileConversionLibrary.Converters;
 
@@ -187,15 +187,15 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
             }
         }
 
-/*
-        if (includeTimestamp)
-        {
-            rootElement.SetAttributeValue("generated", DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"));
-        }
+        /*
+                if (includeTimestamp)
+                {
+                    rootElement.SetAttributeValue("generated", DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"));
+                }
 
-        rootElement.SetAttributeValue("totalRows", input.Rows.Count);
-        rootElement.SetAttributeValue("totalColumns", input.Headers.Length);
-*/
+                rootElement.SetAttributeValue("totalRows", input.Rows.Count);
+                rootElement.SetAttributeValue("totalColumns", input.Headers.Length);
+        */
         doc.Add(rootElement);
 
         if (groupByColumn && !string.IsNullOrEmpty(groupByColumnName))

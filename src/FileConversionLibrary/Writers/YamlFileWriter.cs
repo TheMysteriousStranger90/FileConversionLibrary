@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using FileConversionLibrary.Interfaces;
 
 namespace FileConversionLibrary.Writers;

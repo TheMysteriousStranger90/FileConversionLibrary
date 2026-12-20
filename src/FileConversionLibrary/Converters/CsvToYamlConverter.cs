@@ -1,7 +1,7 @@
-﻿using System.Text;
+using System.Globalization;
+using System.Text;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
-using System.Globalization;
 
 namespace FileConversionLibrary.Converters;
 
@@ -189,42 +189,42 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         return sb.ToString();
     }
 
-/*
-    private void AddMetadata(StringBuilder sb, CsvData input, bool addTimestamp,
-        Dictionary<string, object>? customMetadata, int indentSize)
-    {
-        sb.AppendLine("metadata:");
-
-        if (addTimestamp)
+    /*
+        private void AddMetadata(StringBuilder sb, CsvData input, bool addTimestamp,
+            Dictionary<string, object>? customMetadata, int indentSize)
         {
-            sb.AppendLine($"{GetIndent(indentSize)}generated: {DateTime.Now:yyyy-MM-ddTHH:mm:ssZ}");
-        }
+            sb.AppendLine("metadata:");
 
-        sb.AppendLine($"{GetIndent(indentSize)}source: CSV");
-        sb.AppendLine($"{GetIndent(indentSize)}rows: {input.Rows.Count}");
-        sb.AppendLine($"{GetIndent(indentSize)}columns: {input.Headers.Length}");
-
-        sb.AppendLine($"{GetIndent(indentSize)}schema:");
-        foreach (var header in input.Headers)
-        {
-            var dataType = DetectColumnDataType(input, header);
-            sb.AppendLine(
-                $"{GetIndent(indentSize * 2)}{FormatYamlKey(header, YamlNamingConvention.Original)}: {dataType}");
-        }
-
-        if (customMetadata != null)
-        {
-            sb.AppendLine($"{GetIndent(indentSize)}custom:");
-            foreach (var kvp in customMetadata)
+            if (addTimestamp)
             {
-                sb.AppendLine(
-                    $"{GetIndent(indentSize * 2)}{kvp.Key}: {FormatYamlValue(kvp.Value, false, null, false, false)}");
+                sb.AppendLine($"{GetIndent(indentSize)}generated: {DateTime.Now:yyyy-MM-ddTHH:mm:ssZ}");
             }
-        }
 
-        sb.AppendLine();
-    }
-*/
+            sb.AppendLine($"{GetIndent(indentSize)}source: CSV");
+            sb.AppendLine($"{GetIndent(indentSize)}rows: {input.Rows.Count}");
+            sb.AppendLine($"{GetIndent(indentSize)}columns: {input.Headers.Length}");
+
+            sb.AppendLine($"{GetIndent(indentSize)}schema:");
+            foreach (var header in input.Headers)
+            {
+                var dataType = DetectColumnDataType(input, header);
+                sb.AppendLine(
+                    $"{GetIndent(indentSize * 2)}{FormatYamlKey(header, YamlNamingConvention.Original)}: {dataType}");
+            }
+
+            if (customMetadata != null)
+            {
+                sb.AppendLine($"{GetIndent(indentSize)}custom:");
+                foreach (var kvp in customMetadata)
+                {
+                    sb.AppendLine(
+                        $"{GetIndent(indentSize * 2)}{kvp.Key}: {FormatYamlValue(kvp.Value, false, null, false, false)}");
+                }
+            }
+
+            sb.AppendLine();
+        }
+    */
     private static void ConvertToArray(StringBuilder sb, CsvData input, YamlNamingConvention namingConvention,
         bool convertDataTypes, int indentSize, bool useFlowStyle, bool sortKeys, bool includeNullValues,
         bool compactArrays, string? dateFormat, bool escapeSpecialChars, bool preserveQuotes)

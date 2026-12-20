@@ -1,4 +1,4 @@
-﻿using FileConversionLibrary.Models;
+using FileConversionLibrary.Models;
 using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Interfaces;

@@ -1,4 +1,4 @@
-﻿using System.Xml.Linq;
+using System.Xml.Linq;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 using iTextSharp.text;

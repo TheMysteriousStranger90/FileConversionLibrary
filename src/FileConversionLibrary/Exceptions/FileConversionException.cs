@@ -1,4 +1,4 @@
-﻿namespace FileConversionLibrary.Exceptions;
+namespace FileConversionLibrary.Exceptions;
 
 public class FileConversionException : Exception
 {

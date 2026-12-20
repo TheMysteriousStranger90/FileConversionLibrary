@@ -1,8 +1,8 @@
-﻿using FileConversionLibrary.Interfaces;
-using FileConversionLibrary.Models;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using FileConversionLibrary.Interfaces;
+using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Converters;
 
@@ -391,7 +391,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
             case "heading":
                 runProperties.AppendChild(new Bold());
                 runProperties.AppendChild(new FontSize
-                    { Val = ((fontSize + 2) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) });
+                { Val = ((fontSize + 2) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) });
                 break;
         }
 
@@ -548,30 +548,30 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
             body.AppendChild(rowParagraph);
         }
     }
-/*
-    private void AddStatistics(Body body, CsvData input, string fontFamily, int fontSize)
-    {
-        var statsParagraph = new Paragraph();
-        var statsRun = new Run();
-        var statsText = new Text($"\nStatistics:\nTotal rows: {input.Rows.Count}\nTotal columns: {input.Headers.Length}\nGenerated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    /*
+        private void AddStatistics(Body body, CsvData input, string fontFamily, int fontSize)
+        {
+            var statsParagraph = new Paragraph();
+            var statsRun = new Run();
+            var statsText = new Text($"\nStatistics:\nTotal rows: {input.Rows.Count}\nTotal columns: {input.Headers.Length}\nGenerated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
-        var statsRunProperties = new RunProperties(
-            new FontSize { Val = ((fontSize - 1) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
-            new Italic(),
-            new RunFonts { Ascii = fontFamily }
-        );
+            var statsRunProperties = new RunProperties(
+                new FontSize { Val = ((fontSize - 1) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                new Italic(),
+                new RunFonts { Ascii = fontFamily }
+            );
 
-        statsRun.AppendChild(statsRunProperties);
-        statsRun.AppendChild(statsText);
-        statsParagraph.AppendChild(statsRun);
+            statsRun.AppendChild(statsRunProperties);
+            statsRun.AppendChild(statsText);
+            statsParagraph.AppendChild(statsRun);
 
-        var statsParagraphProperties = new ParagraphProperties(
-            new SpacingBetweenLines { Before = "240" },
-            new Justification { Val = JustificationValues.Right }
-        );
-        statsParagraph.PrependChild(statsParagraphProperties);
+            var statsParagraphProperties = new ParagraphProperties(
+                new SpacingBetweenLines { Before = "240" },
+                new Justification { Val = JustificationValues.Right }
+            );
+            statsParagraph.PrependChild(statsParagraphProperties);
 
-        body.AppendChild(statsParagraph);
-    }
-*/
+            body.AppendChild(statsParagraph);
+        }
+    */
 }

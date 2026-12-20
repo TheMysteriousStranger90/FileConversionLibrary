@@ -1,4 +1,4 @@
-﻿namespace FileConversionLibrary.Interfaces;
+namespace FileConversionLibrary.Interfaces;
 
 public interface IFileReader<T>
 {

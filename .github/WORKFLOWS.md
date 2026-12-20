@@ -6,7 +6,7 @@ This repository uses GitHub Actions for CI/CD automation.
 
 ### 1. **CI** (`ci.yml`)
 Runs on every push and pull request to `develop` and `master` branches.
-- ✅ Builds the solution (.NET 9)
+- ✅ Builds the solution (.NET 10)
 - ✅ Runs all unit tests
 - ✅ Collects code coverage
 - ✅ Uploads test results as artifacts
@@ -78,6 +78,6 @@ Add these to your README.md:
 
 ## Requirements
 
-- **.NET 9.0** SDK
+- **.NET 10.0** SDK
 - **Ubuntu latest** runner
 - **NuGet API Key** (for publishing)

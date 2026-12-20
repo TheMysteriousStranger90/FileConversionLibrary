@@ -1,4 +1,4 @@
-﻿namespace FileConversionLibrary.Enums;
+namespace FileConversionLibrary.Enums;
 
 public enum OutputFormat
 {
