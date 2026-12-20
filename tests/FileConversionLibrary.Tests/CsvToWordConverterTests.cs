@@ -1,6 +1,8 @@
 using System.IO.Compression;
+using DocumentFormat.OpenXml.Wordprocessing;
 using FileConversionLibrary.Converters;
 using FileConversionLibrary.Models;
+using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Tests;
 
@@ -168,5 +170,42 @@ public class CsvToWordConverterTests
         var result = _converter.Convert(data);
         var xml = ReadDocumentXml(result);
         Assert.That(xml, Does.Contain("No data available"));
+    }
+
+    // ---- Typed options (1.9: explicit statistics, section properties placement) ----
+
+    private static readonly CsvData OptionsData = new()
+    {
+        Headers = ["Name", "Age"],
+        Rows = [["Alice", "30"], ["Bob", "25"]]
+    };
+
+    [Test]
+    public void Convert_IncludeStatisticsExplicitly_AddsStatisticsLines()
+    {
+        var docx = new FileConverter().ConvertCsvToWord(OptionsData, new WordConversionOptions { IncludeStatistics = true });
+
+        var text = OutputInspector.WordText(docx);
+        Assert.That(text, Does.Contain("Total rows: 2").And.Contain("Total columns: 2"));
+    }
+
+    [Test]
+    public void Convert_DefaultTypedOptions_AddsNoStatistics()
+    {
+        var docx = new FileConverter().ConvertCsvToWord(OptionsData, new WordConversionOptions());
+
+        Assert.That(OutputInspector.WordText(docx), Does.Not.Contain("Statistics"));
+    }
+
+    [Test]
+    public void Convert_LandscapeOrientation_SectionPropertiesAreLastBodyChild()
+    {
+        var docx = new FileConverter().ConvertCsvToWord(OptionsData, new WordConversionOptions { PageOrientation = "Landscape" });
+
+        var (lastIsSection, orientation) = OutputInspector.WithWordBody(docx, body =>
+            (body.LastChild is SectionProperties,
+                body.Descendants<PageSize>().Single().Orient?.Value));
+        Assert.That(lastIsSection, Is.True);
+        Assert.That(orientation, Is.EqualTo(PageOrientationValues.Landscape));
     }
 }

@@ -10,6 +10,8 @@ namespace FileConversionLibrary.Converters;
 
 public class XmlToJsonConverter : IConverter<XmlData, string>
 {
+    private const string CDataMarkerProperty = "@__isCdata";
+
     public string Convert(XmlData input, object? options = null)
     {
         if (input?.Document == null)
@@ -61,7 +63,7 @@ public class XmlToJsonConverter : IConverter<XmlData, string>
             Formatting.Indented,
             omitRootObject: false);
 
-        if (convertValues || removeWhitespace)
+        if (convertValues || removeWhitespace || preserveCData)
         {
             JObject jsonObj = JObject.Parse(json);
 
@@ -74,6 +76,9 @@ public class XmlToJsonConverter : IConverter<XmlData, string>
             {
                 ConvertStringValues(jsonObj);
             }
+
+            // The CDATA marker only guides value conversion; it must never reach the output.
+            RemoveCDataMarkers(jsonObj);
 
             json = jsonObj.ToString(useIndentation ? Formatting.Indented : Formatting.None);
         }
@@ -175,15 +180,34 @@ public class XmlToJsonConverter : IConverter<XmlData, string>
         }
     }
 
+    private static void RemoveCDataMarkers(JToken token)
+    {
+        if (token is JObject obj)
+        {
+            obj.Remove(CDataMarkerProperty);
+            foreach (var property in obj.Properties().ToList())
+            {
+                RemoveCDataMarkers(property.Value);
+            }
+        }
+        else if (token is JArray array)
+        {
+            foreach (var item in array)
+            {
+                RemoveCDataMarkers(item);
+            }
+        }
+    }
+
     private static void ConvertStringValues(JToken token)
     {
         if (token is JObject obj)
         {
-            if (obj.TryGetValue("@__isCdata", out var cdataFlag) &&
+            if (obj.TryGetValue(CDataMarkerProperty, out var cdataFlag) &&
                 cdataFlag.Type == JTokenType.String &&
                 cdataFlag.Value<string>() == "true")
             {
-                obj.Remove("@__isCdata");
+                obj.Remove(CDataMarkerProperty);
                 return;
             }
 

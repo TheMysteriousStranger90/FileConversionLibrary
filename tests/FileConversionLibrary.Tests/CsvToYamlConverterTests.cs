@@ -1,5 +1,7 @@
 using FileConversionLibrary.Converters;
 using FileConversionLibrary.Models;
+using FileConversionLibrary.Models.Options;
+using YamlDotNet.RepresentationModel;
 
 namespace FileConversionLibrary.Tests;
 
@@ -147,5 +149,64 @@ public class CsvToYamlConverterTests
             .Where(l => !string.IsNullOrWhiteSpace(l) && l.Trim() != "---")
             .ToList();
         Assert.That(lines, Is.Empty);
+    }
+
+    // ---- Typed options (1.9: string enum options, explicit metadata) ----
+
+    private static readonly CsvData OptionsData = new()
+    {
+        Headers = ["First Name", "Age"],
+        Rows = [["Alice", "30"], ["Bob", "25"]]
+    };
+
+    private static YamlStream ParseYaml(string yaml)
+    {
+        var stream = new YamlStream();
+        stream.Load(new StringReader(yaml));
+        return stream;
+    }
+
+    [Test]
+    public void Convert_StructureDictionaryAsString_WritesRecordsMapping()
+    {
+        var yaml = new FileConverter().ConvertCsvToYaml(OptionsData, new YamlConversionOptions { Structure = "dictionary" });
+
+        var root = (YamlMappingNode)ParseYaml(yaml).Documents.Last().RootNode;
+        Assert.That(root.Children.ContainsKey(new YamlScalarNode("records")), Is.True);
+    }
+
+    [Test]
+    public void Convert_NamingConventionSnakeCaseAsString_RenamesKeys()
+    {
+        var yaml = new FileConverter().ConvertCsvToYaml(OptionsData, new YamlConversionOptions { NamingConvention = "SnakeCase" });
+
+        Assert.That(yaml, Does.Contain("first_name: Alice"));
+    }
+
+    [Test]
+    public void Convert_UnknownStructure_ThrowsArgumentException()
+    {
+        var options = new YamlConversionOptions { Structure = "Table" };
+
+        Assert.Throws<ArgumentException>(() => new FileConverter().ConvertCsvToYaml(OptionsData, options));
+    }
+
+    [Test]
+    public void Convert_IncludeMetadataExplicitly_WritesValidMetadataDocument()
+    {
+        var yaml = new FileConverter().ConvertCsvToYaml(OptionsData, new YamlConversionOptions { IncludeMetadata = true });
+
+        var documents = ParseYaml(yaml).Documents;
+        var metadata = (YamlMappingNode)((YamlMappingNode)documents[0].RootNode).Children[new YamlScalarNode("metadata")];
+        Assert.That(((YamlScalarNode)metadata.Children[new YamlScalarNode("rows")]).Value, Is.EqualTo("2"));
+        Assert.That(documents, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void Convert_DefaultTypedOptions_WritesNoMetadata()
+    {
+        var yaml = new FileConverter().ConvertCsvToYaml(OptionsData, new YamlConversionOptions());
+
+        Assert.That(yaml, Does.Not.Contain("metadata:"));
     }
 }

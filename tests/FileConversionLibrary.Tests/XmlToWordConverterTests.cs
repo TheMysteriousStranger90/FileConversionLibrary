@@ -1,7 +1,9 @@
 using System.IO.Compression;
 using System.Xml.Linq;
+using DocumentFormat.OpenXml.Wordprocessing;
 using FileConversionLibrary.Converters;
 using FileConversionLibrary.Models;
+using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Tests;
 
@@ -183,5 +185,84 @@ public class XmlToWordConverterTests
 
         var documentEntry = archive.GetEntry("word/document.xml");
         Assert.That(documentEntry, Is.Not.Null);
+    }
+
+    // ---- Typed options (1.9: title, timestamp, orientation, table styling) ----
+
+#pragma warning disable CS0618 // Headers/Rows are how in-memory callers feed tabular XML to Word
+    private static XmlData TabularDocument() => new()
+    {
+        Document = XDocument.Parse("<items><item><name>Widget</name></item><item><name>Gadget</name></item><item><name>Gizmo</name></item></items>"),
+        Headers = ["name"],
+        Rows = [["Widget"], ["Gadget"], ["Gizmo"]]
+    };
+#pragma warning restore CS0618
+
+    [Test]
+    public void Convert_ExplicitTitle_ReplacesDefaultTitle()
+    {
+        var docx = new FileConverter().ConvertXmlToWord(TabularDocument(), new WordConversionOptions { Title = "Inventory" });
+
+        var text = OutputInspector.WordText(docx);
+        Assert.That(text, Does.Contain("Inventory").And.Not.Contain("XML Data Export"));
+    }
+
+    [Test]
+    public void Convert_DefaultTypedOptions_KeepsXmlTitleWithoutTimestamp()
+    {
+        var docx = new FileConverter().ConvertXmlToWord(TabularDocument(), new WordConversionOptions());
+
+        var text = OutputInspector.WordText(docx);
+        Assert.That(text, Does.Contain("XML Data Export").And.Not.Contain("CSV Data Export").And.Not.Contain("Generated on"));
+    }
+
+    [Test]
+    public void Convert_ExplicitTimestamp_AddsUtcStamp()
+    {
+        var converter = new XmlToWordConverter(new FixedTimeProvider(new DateTimeOffset(2026, 12, 20, 7, 33, 0, TimeSpan.Zero)));
+
+        var docx = converter.Convert(TabularDocument(), new Dictionary<string, object> { ["includeTimestamp"] = true });
+
+        Assert.That(OutputInspector.WordText(docx), Does.Contain("Generated on: 2026-12-20 07:33:00 UTC"));
+    }
+
+    [Test]
+    public void Convert_LandscapeOrientation_AddsLandscapeSectionAtEnd()
+    {
+        var docx = new FileConverter().ConvertXmlToWord(TabularDocument(), new WordConversionOptions { PageOrientation = "Landscape" });
+
+        var (lastIsSection, orientation) = OutputInspector.WithWordBody(docx, body =>
+            (body.LastChild is SectionProperties, body.Descendants<PageSize>().Single().Orient?.Value));
+        Assert.That(lastIsSection, Is.True);
+        Assert.That(orientation, Is.EqualTo(PageOrientationValues.Landscape));
+    }
+
+    [Test]
+    public void Convert_IncludeRowNumbers_AddsNumberColumn()
+    {
+        var docx = new FileConverter().ConvertXmlToWord(TabularDocument(), new WordConversionOptions { IncludeRowNumbers = true });
+
+        var firstColumn = OutputInspector.WithWordBody(docx, body =>
+            body.Descendants<TableRow>().Select(r => r.Elements<TableCell>().First().InnerText).ToList());
+        Assert.That(firstColumn, Is.EqualTo(new[] { "#", "1", "2", "3" }));
+    }
+
+    [Test]
+    public void Convert_AlternateRowColors_ShadesEverySecondDataRow()
+    {
+        var docx = new FileConverter().ConvertXmlToWord(TabularDocument(), new WordConversionOptions { AlternateRowColors = true });
+
+        var shaded = OutputInspector.WithWordBody(docx, body => body.Descendants<TableRow>().Skip(1)
+            .Select(r => r.Descendants<Shading>().Any(s => s.Fill?.Value == "F2F2F2")).ToList());
+        Assert.That(shaded, Is.EqualTo(new[] { false, true, false }));
+    }
+
+    [Test]
+    public void Convert_AddBordersFalse_TableHasNoBorders()
+    {
+        var docx = new FileConverter().ConvertXmlToWord(TabularDocument(), new WordConversionOptions { AddBorders = false });
+
+        var hasBorders = OutputInspector.WithWordBody(docx, body => body.Descendants<TableBorders>().Any());
+        Assert.That(hasBorders, Is.False);
     }
 }

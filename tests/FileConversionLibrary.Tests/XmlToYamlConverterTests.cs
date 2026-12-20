@@ -1,6 +1,8 @@
 using System.Xml.Linq;
 using FileConversionLibrary.Converters;
 using FileConversionLibrary.Models;
+using FileConversionLibrary.Models.Options;
+using YamlDotNet.RepresentationModel;
 
 namespace FileConversionLibrary.Tests;
 
@@ -191,5 +193,72 @@ public class XmlToYamlConverterTests
         var result = _converter.Convert(_attributesXmlData);
         // All attributes should appear
         Assert.That(result.Contains("id") && result.Contains("code") && result.Contains("status"), Is.True);
+    }
+
+    // ---- Typed options (1.9: naming, sorting, indentation, data types) ----
+
+    private static XmlData OptionsDocument() => new()
+    {
+        Document = XDocument.Parse(
+            "<catalog><product product_id=\"7\"><zeta_name>Widget</zeta_name><alpha_price>19.99</alpha_price></product></catalog>")
+    };
+
+    private static YamlMappingNode Root(string yaml)
+    {
+        var stream = new YamlStream();
+        stream.Load(new StringReader(yaml));
+        return (YamlMappingNode)stream.Documents[0].RootNode;
+    }
+
+    [Test]
+    public void Convert_NamingConventionCamelCase_RenamesElementAndAttributeKeys()
+    {
+        var yaml = new FileConverter().ConvertXmlToYaml(OptionsDocument(), new YamlConversionOptions { NamingConvention = "CamelCase" });
+
+        var product = (YamlMappingNode)((YamlMappingNode)Root(yaml).Children[new YamlScalarNode("catalog")])
+            .Children[new YamlScalarNode("product")];
+        var keys = product.Children.Keys.Cast<YamlScalarNode>().Select(k => k.Value).ToList();
+        Assert.That(keys, Is.EquivalentTo(new[] { "@productId", "zetaName", "alphaPrice" }));
+    }
+
+    [Test]
+    public void Convert_SortKeys_OrdersKeysOrdinally()
+    {
+        var yaml = new FileConverter().ConvertXmlToYaml(OptionsDocument(), new YamlConversionOptions { SortKeys = true });
+
+        var product = (YamlMappingNode)((YamlMappingNode)Root(yaml).Children[new YamlScalarNode("catalog")])
+            .Children[new YamlScalarNode("product")];
+        var keys = product.Children.Keys.Cast<YamlScalarNode>().Select(k => k.Value).ToList();
+        Assert.That(keys, Is.EqualTo(keys.OrderBy(k => k, StringComparer.Ordinal).ToList()));
+        Assert.That(keys.IndexOf("alpha_price"), Is.LessThan(keys.IndexOf("zeta_name")));
+    }
+
+    [Test]
+    public void Convert_IndentSizeFour_IndentsNestedKeysByFourSpaces()
+    {
+        var yaml = new FileConverter().ConvertXmlToYaml(OptionsDocument(), new YamlConversionOptions { IndentSize = 4 });
+
+        Assert.That(yaml, Does.Contain("\n    product:"));
+        Assert.That(Root(yaml).Children, Has.Count.EqualTo(1));
+    }
+
+    [TestCase(1)]
+    [TestCase(10)]
+    public void Convert_IndentSizeOutOfRange_ThrowsArgumentException(int indent)
+    {
+        var options = new YamlConversionOptions { IndentSize = indent };
+
+        Assert.Throws<ArgumentException>(() => new FileConverter().ConvertXmlToYaml(OptionsDocument(), options));
+    }
+
+    [Test]
+    public void Convert_ConvertDataTypesFalse_KeepsNumbersAsText()
+    {
+        var typed = new FileConverter().ConvertXmlToYaml(OptionsDocument(), new YamlConversionOptions());
+        var text = new FileConverter().ConvertXmlToYaml(OptionsDocument(), new YamlConversionOptions { ConvertDataTypes = false });
+
+        Assert.That(typed, Does.Contain("alpha_price: 19.99"));
+        Assert.That(text, Does.Not.Contain("alpha_price: 19.99"));
+        Assert.That(text, Does.Contain("19.99"));
     }
 }

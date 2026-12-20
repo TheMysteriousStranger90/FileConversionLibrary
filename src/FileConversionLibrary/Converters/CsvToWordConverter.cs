@@ -1,3 +1,4 @@
+using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
@@ -46,7 +47,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         bool autoFitTable = true;
         string headerStyle = "strong";
         int titleFontSize = 16;
-        bool includeStatistics = true;
+        bool includeStatistics = false;
         string pageOrientation = "portrait";
         double tableWidth = 100.0;
         bool wrapText = true;
@@ -148,8 +149,6 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
                 mainPart.Document = new Document();
                 var body = mainPart.Document.AppendChild(new Body());
 
-                SetupPageSettings(body, pageOrientation);
-
                 if (!string.IsNullOrEmpty(title))
                 {
                     AddTitle(body, title, fontFamily, titleFontSize);
@@ -180,8 +179,11 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
 
                 if (includeStatistics)
                 {
-                    //AddStatistics(body, input, fontFamily, fontSize);
+                    AddStatistics(body, input, fontFamily, fontSize);
                 }
+
+                // The section properties (page size and orientation) must be the last child of the body.
+                SetupPageSettings(body, pageOrientation);
 
                 wordDocument.Save();
             }
@@ -190,7 +192,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         }
     }
 
-    private static void SetupPageSettings(Body body, string orientation)
+    internal static void SetupPageSettings(Body body, string orientation)
     {
         var sectionProperties = new SectionProperties();
         var pageSize = new PageSize();
@@ -237,7 +239,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         body.AppendChild(titleParagraph);
     }
 
-    private static void AddTimestamp(Body body, string fontFamily, int fontSize, string timestamp)
+    internal static void AddTimestamp(Body body, string fontFamily, int fontSize, string timestamp)
     {
         var timestampParagraph = new Paragraph();
         var timestampRun = new Run();
@@ -561,30 +563,38 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
             body.AppendChild(rowParagraph);
         }
     }
-    /*
-        private void AddStatistics(Body body, CsvData input, string fontFamily, int fontSize)
+
+    private void AddStatistics(Body body, CsvData input, string fontFamily, int fontSize)
+    {
+        var statsRun = new Run(new RunProperties(
+            new FontSize { Val = ((fontSize - 1) * 2).ToString(CultureInfo.InvariantCulture) },
+            new Italic(),
+            new RunFonts { Ascii = fontFamily }));
+
+        string[] lines =
+        [
+            "Statistics:",
+            string.Create(CultureInfo.InvariantCulture, $"Total rows: {input.Rows.Count}"),
+            string.Create(CultureInfo.InvariantCulture, $"Total columns: {input.Headers.Length}"),
+            GeneratedTimestamp.ForDocument(_timeProvider)
+        ];
+
+        for (int i = 0; i < lines.Length; i++)
         {
-            var statsParagraph = new Paragraph();
-            var statsRun = new Run();
-            var statsText = new Text($"\nStatistics:\nTotal rows: {input.Rows.Count}\nTotal columns: {input.Headers.Length}\n{GeneratedTimestamp.ForDocument(_timeProvider)}");
+            if (i > 0)
+            {
+                statsRun.AppendChild(new Break());
+            }
 
-            var statsRunProperties = new RunProperties(
-                new FontSize { Val = ((fontSize - 1) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
-                new Italic(),
-                new RunFonts { Ascii = fontFamily }
-            );
-
-            statsRun.AppendChild(statsRunProperties);
-            statsRun.AppendChild(statsText);
-            statsParagraph.AppendChild(statsRun);
-
-            var statsParagraphProperties = new ParagraphProperties(
-                new SpacingBetweenLines { Before = "240" },
-                new Justification { Val = JustificationValues.Right }
-            );
-            statsParagraph.PrependChild(statsParagraphProperties);
-
-            body.AppendChild(statsParagraph);
+            statsRun.AppendChild(new Text(lines[i]));
         }
-    */
+
+        var statsParagraph = new Paragraph(
+            new ParagraphProperties(
+                new SpacingBetweenLines { Before = "240" },
+                new Justification { Val = JustificationValues.Right }),
+            statsRun);
+
+        body.AppendChild(statsParagraph);
+    }
 }

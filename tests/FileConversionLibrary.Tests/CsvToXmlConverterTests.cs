@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using FileConversionLibrary.Converters;
 using FileConversionLibrary.Models;
+using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Tests;
 
@@ -158,5 +159,83 @@ public class CsvToXmlConverterTests
         var doc = XDocument.Parse(result);
         var rows = doc.Root!.Descendants("row").ToList();
         Assert.That(rows.Count, Is.EqualTo(0));
+    }
+
+    // ---- Typed options (1.9: string enum options, timestamp, metadata, comments) ----
+
+    private static readonly CsvData OptionsData = new()
+    {
+        Headers = ["First Name", "Age"],
+        Rows = [["Alice", "30"], ["Bob", "25"]]
+    };
+
+    [Test]
+    public void Convert_OutputFormatAttributesAsString_WritesValuesAsAttributes()
+    {
+        var xml = new FileConverter().ConvertCsvToXml(OptionsData,
+            new XmlConversionOptions { OutputFormat = "attributes" });
+
+        var firstRow = XDocument.Parse(xml).Root!.Elements().First();
+        Assert.That(firstRow.Attributes().Select(a => a.Value), Does.Contain("Alice"));
+        Assert.That(firstRow.HasElements, Is.False);
+    }
+
+    [Test]
+    public void Convert_NamingConventionCamelCaseAsString_RenamesElements()
+    {
+        var xml = new FileConverter().ConvertCsvToXml(OptionsData,
+            new XmlConversionOptions { NamingConvention = "CamelCase" });
+
+        var names = XDocument.Parse(xml).Descendants().Select(e => e.Name.LocalName).ToList();
+        Assert.That(names, Does.Contain("firstName"));
+    }
+
+    [Test]
+    public void Convert_UnknownOutputFormat_ThrowsArgumentException()
+    {
+        var options = new XmlConversionOptions { OutputFormat = "Spreadsheet" };
+
+        var ex = Assert.Throws<ArgumentException>(() => new FileConverter().ConvertCsvToXml(OptionsData, options));
+
+        Assert.That(ex!.Message, Does.Contain("Elements"));
+    }
+
+    [Test]
+    public void Convert_IncludeTimestamp_AddsUtcGeneratedAttribute()
+    {
+        var converter = new CsvToXmlConverter(new FixedTimeProvider(new DateTimeOffset(2026, 12, 20, 7, 33, 0, TimeSpan.Zero)));
+
+        var xml = converter.Convert(OptionsData, new Dictionary<string, object> { ["includeTimestamp"] = true });
+
+        Assert.That(XDocument.Parse(xml).Root!.Attribute("generated")!.Value, Is.EqualTo("2026-12-20T07:33:00Z"));
+    }
+
+    [Test]
+    public void Convert_IncludeMetadata_AddsRowAndColumnCounts()
+    {
+        var xml = new FileConverter().ConvertCsvToXml(OptionsData, new XmlConversionOptions { IncludeMetadata = true });
+
+        var root = XDocument.Parse(xml).Root!;
+        Assert.That(root.Attribute("totalRows")!.Value, Is.EqualTo("2"));
+        Assert.That(root.Attribute("totalColumns")!.Value, Is.EqualTo("2"));
+    }
+
+    [Test]
+    public void Convert_AddComments_AddsSourceComment()
+    {
+        var xml = new FileConverter().ConvertCsvToXml(OptionsData, new XmlConversionOptions { AddComments = true });
+
+        var comment = XDocument.Parse(xml).Nodes().OfType<XComment>().Single();
+        Assert.That(comment.Value, Does.Contain("2 rows").And.Contain("2 columns"));
+    }
+
+    [Test]
+    public void Convert_DefaultTypedOptions_AddsNoTimestampMetadataOrComment()
+    {
+        var xml = new FileConverter().ConvertCsvToXml(OptionsData, new XmlConversionOptions());
+
+        var doc = XDocument.Parse(xml);
+        Assert.That(doc.Root!.Attributes(), Is.Empty);
+        Assert.That(doc.Nodes().OfType<XComment>(), Is.Empty);
     }
 }

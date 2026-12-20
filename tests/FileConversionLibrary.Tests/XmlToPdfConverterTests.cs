@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using FileConversionLibrary.Converters;
 using FileConversionLibrary.Models;
+using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Tests;
 
@@ -166,5 +167,68 @@ public class XmlToPdfConverterTests
         var result = _converter.Convert(_complexXmlData);
         var pdfString = System.Text.Encoding.ASCII.GetString(result);
         Assert.That(pdfString, Does.Contain("%%EOF")); // Valid PDF end
+    }
+
+    // ---- Typed options (1.9: title, timestamp, row numbers, orientation, font) ----
+
+#pragma warning disable CS0618 // Headers/Rows are how in-memory callers feed tabular XML to PDF
+    private static XmlData TabularDocument() => new()
+    {
+        Document = XDocument.Parse("<items><item><name>Widget</name></item><item><name>Gadget</name></item></items>"),
+        Headers = ["name"],
+        Rows = [["Widget"], ["Gadget"]]
+    };
+#pragma warning restore CS0618
+
+    [Test]
+    public void Convert_ExplicitTitle_ShowsTitle()
+    {
+        var pdf = new FileConverter().ConvertXmlToPdf(TabularDocument(), new PdfConversionOptions { Title = "Product Catalog" });
+
+        Assert.That(OutputInspector.PdfText(pdf), Does.Contain("Product Catalog"));
+    }
+
+    [Test]
+    public void Convert_DefaultTypedOptions_ShowsNoTitleAndNoTimestamp()
+    {
+        var pdf = new FileConverter().ConvertXmlToPdf(TabularDocument(), new PdfConversionOptions());
+
+        var text = OutputInspector.PdfText(pdf);
+        Assert.That(text, Does.Not.Contain("Data Export").And.Not.Contain("Generated on"));
+    }
+
+    [Test]
+    public void Convert_ExplicitTimestamp_ShowsUtcStamp()
+    {
+        var converter = new XmlToPdfConverter(new FixedTimeProvider(new DateTimeOffset(2026, 12, 20, 7, 33, 0, TimeSpan.Zero)));
+
+        var pdf = converter.Convert(TabularDocument(), new Dictionary<string, object> { ["includeTimestamp"] = true });
+
+        Assert.That(OutputInspector.PdfText(pdf), Does.Contain("Generated on: 2026-12-20 07:33:00 UTC"));
+    }
+
+    [Test]
+    public void Convert_IncludeRowNumbers_AddsRowNumberColumn()
+    {
+        var pdf = new FileConverter().ConvertXmlToPdf(TabularDocument(), new PdfConversionOptions { IncludeRowNumbers = true });
+
+        Assert.That(OutputInspector.PdfText(pdf), Does.Contain("Row #"));
+    }
+
+    [Test]
+    public void Convert_LandscapeOrientation_PageIsWiderThanTall()
+    {
+        var pdf = new FileConverter().ConvertXmlToPdf(TabularDocument(), new PdfConversionOptions { LandscapeOrientation = true });
+
+        var (width, height) = OutputInspector.PdfPageSize(pdf);
+        Assert.That(width, Is.GreaterThan(height));
+    }
+
+    [Test]
+    public void Convert_FontFamilyCourier_UsesCourier()
+    {
+        var pdf = new FileConverter().ConvertXmlToPdf(TabularDocument(), new PdfConversionOptions { FontFamily = "Courier" });
+
+        Assert.That(OutputInspector.PdfFontNames(pdf), Has.Some.StartsWith("Courier"));
     }
 }

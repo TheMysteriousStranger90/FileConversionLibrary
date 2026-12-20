@@ -1,3 +1,4 @@
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Enums;
 using FileConversionLibrary.Factories;
 using FileConversionLibrary.Interfaces;
@@ -185,12 +186,21 @@ public class InMemoryConverter : IInMemoryConverter
             }
         }
 
+        var explicitKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in options.ExplicitlySetProperties)
+        {
+            explicitKeys.Add(ToCamelCase(name));
+        }
+
         foreach (var kvp in options.CustomProperties)
         {
             dict[kvp.Key] = kvp.Value;
+            explicitKeys.Add(kvp.Key);
         }
 
-        return dict.Count > 0 ? dict : null;
+        dict[OptionReader.ExplicitOptionsKey] = explicitKeys;
+
+        return dict;
     }
 
     private static string ToCamelCase(string input)

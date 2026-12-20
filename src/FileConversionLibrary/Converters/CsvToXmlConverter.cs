@@ -9,6 +9,18 @@ namespace FileConversionLibrary.Converters;
 
 public class CsvToXmlConverter : IConverter<CsvData, string>
 {
+    private readonly TimeProvider _timeProvider;
+
+    public CsvToXmlConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal CsvToXmlConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
     public enum XmlOutputFormat
     {
         Elements,
@@ -42,14 +54,15 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         bool useCData = true;
         string rootElementName = "root";
         string rowElementName = "row";
-        bool includeTimestamp = true;
+        bool includeTimestamp = false;
+        bool includeMetadata = false;
         bool includeRowNumbers = false;
         bool validateXmlNames = true;
         XmlNamingConvention namingConvention = XmlNamingConvention.Original;
         bool addXmlDeclaration = true;
         string xmlVersion = "1.0";
         string encoding = "UTF-8";
-        bool addComments = true;
+        bool addComments = false;
         bool preserveWhitespace = false;
         bool convertDataTypes = false;
         Dictionary<string, string>? customNamespaces = null;
@@ -61,7 +74,12 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
 
         if (options is Dictionary<string, object> optionsDict)
         {
-            if (optionsDict.TryGetValue("format", out var format) && format is XmlOutputFormat fmt)
+            if (OptionReader.TryGetEnum(optionsDict, "outputFormat", out XmlOutputFormat namedFormat))
+            {
+                outputFormat = namedFormat;
+            }
+
+            if (OptionReader.TryGetEnum(optionsDict, "format", out XmlOutputFormat fmt))
             {
                 outputFormat = fmt;
             }
@@ -96,10 +114,14 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
                 validateXmlNames = validateValue;
             }
 
-            if (optionsDict.TryGetValue("namingConvention", out var naming) &&
-                naming is XmlNamingConvention namingValue)
+            if (OptionReader.TryGetEnum(optionsDict, "namingConvention", out XmlNamingConvention namingValue))
             {
                 namingConvention = namingValue;
+            }
+
+            if (optionsDict.TryGetValue("includeMetadata", out var metadata) && metadata is bool metadataValue)
+            {
+                includeMetadata = metadataValue;
             }
 
             if (optionsDict.TryGetValue("addXmlDeclaration", out var declaration) &&
@@ -188,15 +210,23 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
             }
         }
 
-        /*
-                if (includeTimestamp)
-                {
-                    rootElement.SetAttributeValue("generated", DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ssZ"));
-                }
+        if (includeTimestamp)
+        {
+            rootElement.SetAttributeValue("generated", GeneratedTimestamp.ForData(_timeProvider));
+        }
 
-                rootElement.SetAttributeValue("totalRows", input.Rows.Count);
-                rootElement.SetAttributeValue("totalColumns", input.Headers.Length);
-        */
+        if (includeMetadata)
+        {
+            rootElement.SetAttributeValue("totalRows", input.Rows.Count);
+            rootElement.SetAttributeValue("totalColumns", input.Headers.Length);
+        }
+
+        if (addComments)
+        {
+            doc.Add(new XComment(string.Create(CultureInfo.InvariantCulture,
+                $" Converted from CSV by FileConversionLibrary: {input.Rows.Count} rows, {input.Headers.Length} columns ")));
+        }
+
         doc.Add(rootElement);
 
         if (groupByColumn && !string.IsNullOrEmpty(groupByColumnName))

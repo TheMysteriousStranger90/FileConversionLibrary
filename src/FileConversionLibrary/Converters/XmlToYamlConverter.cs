@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Xml.Linq;
 using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -9,6 +11,18 @@ namespace FileConversionLibrary.Converters;
 
 public class XmlToYamlConverter : IConverter<XmlData, string>
 {
+    private const int MinIndent = 2;
+    private const int MaxIndent = 9;
+
+    private enum KeyNamingConvention
+    {
+        Original,
+        CamelCase,
+        SnakeCase,
+        KebabCase,
+        LowerCase
+    }
+
     public string Convert(XmlData input, object? options = null)
     {
         if (input?.Document?.Root == null)
@@ -22,9 +36,39 @@ public class XmlToYamlConverter : IConverter<XmlData, string>
         bool includeRootElement = true;
         bool preserveCData = true;
         bool includeComments = false;
+        var keyNaming = KeyNamingConvention.Original;
+        int indentSize = 2;
+        bool sortKeys = false;
 
         if (options is Dictionary<string, object> optionsDict)
         {
+            if (optionsDict.TryGetValue("convertDataTypes", out var convertTypes) && convertTypes is bool convertTypesValue)
+            {
+                convertValues = convertTypesValue;
+            }
+
+            if (OptionReader.TryGetEnum(optionsDict, "namingConvention", out KeyNamingConvention namingValue))
+            {
+                keyNaming = namingValue;
+            }
+
+            if (optionsDict.TryGetValue("indentSize", out var indent) && indent is int indentValue)
+            {
+                if (indentValue is < MinIndent or > MaxIndent)
+                {
+                    throw new ArgumentException(
+                        $"The 'indentSize' option must be between {MinIndent} and {MaxIndent}, but was {indentValue}.",
+                        nameof(options));
+                }
+
+                indentSize = indentValue;
+            }
+
+            if (optionsDict.TryGetValue("sortKeys", out var sort) && sort is bool sortValue)
+            {
+                sortKeys = sortValue;
+            }
+
             if (optionsDict.TryGetValue("useCamelCase", out var camel) && camel is bool camelValue)
             {
                 useCamelCase = camelValue;
@@ -60,12 +104,16 @@ public class XmlToYamlConverter : IConverter<XmlData, string>
             }
         }
 
-        INamingConvention namingConvention = useCamelCase
-            ? CamelCaseNamingConvention.Instance
-            : NullNamingConvention.Instance;
+        if (useCamelCase && keyNaming == KeyNamingConvention.Original)
+        {
+            keyNaming = KeyNamingConvention.CamelCase;
+        }
 
+        // Text that looks like a number, boolean or null ("19.99" with ConvertDataTypes off, "007") is quoted,
+        // otherwise a YAML reader would turn it back into a number.
         var serializerBuilder = new SerializerBuilder()
-            .WithNamingConvention(namingConvention)
+            .WithQuotingNecessaryStrings()
+            .WithNamingConvention(NullNamingConvention.Instance)
             .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull)
             .WithMaximumRecursion(100);
 
@@ -84,7 +132,62 @@ public class XmlToYamlConverter : IConverter<XmlData, string>
                 preserveCData, includeComments);
         }
 
-        return serializer.Serialize(yamlObject);
+        if (keyNaming != KeyNamingConvention.Original || sortKeys)
+        {
+            yamlObject = ShapeKeys(yamlObject, keyNaming, sortKeys);
+        }
+
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        serializer.Serialize(new Emitter(writer, indentSize), yamlObject);
+        return writer.ToString();
+    }
+
+    // Dictionary keys are not touched by YamlDotNet naming conventions, so keys are renamed (and sorted)
+    // on the object tree itself. The "@" (attribute) and "#" (text, cdata, comments) prefixes are kept.
+    private static object ShapeKeys(object node, KeyNamingConvention naming, bool sortKeys)
+    {
+        switch (node)
+        {
+            case Dictionary<string, object> map:
+                {
+                    var renamed = map.Select(kvp =>
+                        new KeyValuePair<string, object>(RenameKey(kvp.Key, naming), ShapeKeys(kvp.Value, naming, sortKeys)));
+                    if (sortKeys)
+                    {
+                        renamed = renamed.OrderBy(kvp => kvp.Key, StringComparer.Ordinal);
+                    }
+
+                    var result = new Dictionary<string, object>(StringComparer.Ordinal);
+                    foreach (var kvp in renamed)
+                    {
+                        result[kvp.Key] = kvp.Value;
+                    }
+
+                    return result;
+                }
+
+            case List<object> list:
+                return list.Select(item => ShapeKeys(item, naming, sortKeys)).ToList();
+
+            default:
+                return node;
+        }
+    }
+
+    private static string RenameKey(string key, KeyNamingConvention naming)
+    {
+        var prefix = key.Length > 0 && key[0] is '@' or '#' ? key[..1] : string.Empty;
+        var name = key[prefix.Length..];
+        var renamed = naming switch
+        {
+            KeyNamingConvention.CamelCase => KeyNaming.ToCamelCase(name),
+            KeyNamingConvention.SnakeCase => KeyNaming.ToSnakeCase(name),
+            KeyNamingConvention.KebabCase => KeyNaming.ToKebabCase(name),
+            KeyNamingConvention.LowerCase => name.ToLowerInvariant(),
+            _ => name
+        };
+
+        return prefix + renamed;
     }
 
     private static Dictionary<string, object> ConvertXmlElementWithRoot(XElement rootElement, bool convertValues,

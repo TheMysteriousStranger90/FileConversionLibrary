@@ -183,4 +183,40 @@ public class XmlToJsonConverterTests
         Assert.DoesNotThrow(() => JsonDocument.Parse(result));
         Assert.That(result, Does.Contain("authors"));
     }
+
+    // ---- 1.9: the internal CDATA marker never reaches the output ----
+
+    private static XmlData CDataDocument() => new()
+    {
+        Document = XDocument.Parse("<root><item><desc><![CDATA[<b>bold</b>]]></desc><price>5</price></item></root>")
+    };
+
+    [TestCase(true, true)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(false, false)]
+    public void Convert_CDataWithAnyOptions_DoesNotLeakMarker(bool convertValues, bool removeWhitespace)
+    {
+        var options = new Dictionary<string, object>
+        {
+            ["convertValues"] = convertValues,
+            ["removeWhitespace"] = removeWhitespace
+        };
+
+        var json = _converter.Convert(CDataDocument(), options);
+
+        Assert.That(json, Does.Not.Contain("__isCdata"));
+        Assert.That(json, Does.Contain("<b>bold</b>"));
+    }
+
+    [Test]
+    public void Convert_UseIndentationFalseWithoutValueConversion_ReturnsSingleLine()
+    {
+        var options = new Dictionary<string, object> { ["convertValues"] = false, ["useIndentation"] = false };
+
+        var json = _converter.Convert(CDataDocument(), options);
+
+        Assert.That(json, Does.Not.Contain("\n"));
+        using var doc = JsonDocument.Parse(json);
+    }
 }

@@ -1,6 +1,7 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 
@@ -8,6 +9,21 @@ namespace FileConversionLibrary.Converters;
 
 public class XmlToWordConverter : IConverter<XmlData, byte[]>
 {
+    private const string DefaultTitle = "XML Data Export";
+    private const string AlternateRowFill = "F2F2F2";
+
+    private readonly TimeProvider _timeProvider;
+
+    public XmlToWordConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal XmlToWordConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
     public byte[] Convert(XmlData input, object? options = null)
     {
         if (input?.Document == null)
@@ -22,9 +38,39 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
         int fontSize = 11;
         bool includeCData = true;
         bool includeComments = false;
+        string title = DefaultTitle;
+        bool includeTimestamp = false;
+        bool landscape = false;
+        bool alternateRowColors = false;
+        bool includeRowNumbers = false;
+        bool addBorders = true;
 
         if (options is Dictionary<string, object> optionsDict)
         {
+            // XML to Word always had its own title and no timestamp: both change only on an explicit request.
+            title = OptionReader.GetExplicitString(optionsDict, "title") ?? DefaultTitle;
+            includeTimestamp = OptionReader.IsExplicitlyTrue(optionsDict, "includeTimestamp");
+
+            if (optionsDict.TryGetValue("pageOrientation", out var orientation) && orientation is string orientationValue)
+            {
+                landscape = orientationValue.Equals("Landscape", StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (optionsDict.TryGetValue("alternateRowColors", out var alternate) && alternate is bool alternateValue)
+            {
+                alternateRowColors = alternateValue;
+            }
+
+            if (optionsDict.TryGetValue("includeRowNumbers", out var rowNums) && rowNums is bool rowNumsValue)
+            {
+                includeRowNumbers = rowNumsValue;
+            }
+
+            if (optionsDict.TryGetValue("addBorders", out var borders) && borders is bool bordersValue)
+            {
+                addBorders = bordersValue;
+            }
+
             if (optionsDict.TryGetValue("useTable", out var table) && table is bool tableValue)
             {
                 useTable = tableValue;
@@ -76,9 +122,15 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
                 var titleParagraph = body.AppendChild(new Paragraph(
                     new ParagraphProperties(new ParagraphStyleId { Val = "Title" }),
                     new Run(
-                        new Text("XML Data Export")
+                        new Text(title)
                     )
                 ));
+
+                if (includeTimestamp)
+                {
+                    CsvToWordConverter.AddTimestamp(body, fontFamily, fontSize,
+                        GeneratedTimestamp.ForDocument(_timeProvider));
+                }
 
                 if (formatAsHierarchy && input.Document?.Root != null)
                 {
@@ -87,7 +139,8 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
                 }
                 else if (useTable && input.Headers != null && input.Rows != null && input.Headers.Length > 0)
                 {
-                    var table = CreateTable(input, fontFamily, fontSize, addHeaderRow);
+                    var table = CreateTable(input, fontFamily, fontSize, addHeaderRow, includeRowNumbers,
+                        alternateRowColors, addBorders);
                     body.Append(table);
                 }
                 else if (input.Headers != null && input.Rows != null && input.Headers.Length > 0)
@@ -107,6 +160,12 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
                         includeCData, includeComments);
                 }
 
+                if (landscape)
+                {
+                    // Section properties must be the last child of the body.
+                    CsvToWordConverter.SetupPageSettings(body, "Landscape");
+                }
+
                 mainPart.Document.Save();
             }
 
@@ -114,27 +173,30 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
         }
     }
 
-    private static Table CreateTable(XmlData input, string fontFamily, int fontSize, bool addHeaderRow)
+    private static Table CreateTable(XmlData input, string fontFamily, int fontSize, bool addHeaderRow,
+        bool includeRowNumbers, bool alternateRowColors, bool addBorders)
     {
-        var table = new Table(
-            new TableProperties(
-                new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
-                new TableBorders(
-                    new TopBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
-                    new BottomBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
-                    new LeftBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
-                    new RightBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
-                    new InsideHorizontalBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
-                    new InsideVerticalBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 }
-                )
-            )
-        );
+        var tableProperties = new TableProperties(
+            new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct });
+        if (addBorders)
+        {
+            tableProperties.Append(new TableBorders(
+                new TopBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
+                new BottomBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
+                new LeftBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
+                new RightBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
+                new InsideHorizontalBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 },
+                new InsideVerticalBorder { Val = new EnumValue<BorderValues>(BorderValues.Single), Size = 4 }
+            ));
+        }
+
+        var table = new Table(tableProperties);
 
         if (addHeaderRow && input.Headers != null)
         {
             var headerRow = new TableRow();
 
-            foreach (var header in input.Headers)
+            foreach (var header in includeRowNumbers ? input.Headers.Prepend("#") : input.Headers)
             {
                 var cell = new TableCell(
                     new TableCellProperties(
@@ -163,9 +225,18 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
 
         if (input.Rows != null)
         {
-            foreach (var rowData in input.Rows)
+            for (int rowIndex = 0; rowIndex < input.Rows.Count; rowIndex++)
             {
+                var rowData = input.Rows[rowIndex];
                 var tableRow = new TableRow();
+                var shade = alternateRowColors && rowIndex % 2 == 1;
+
+                if (includeRowNumbers)
+                {
+                    tableRow.Append(CreateBodyCell(
+                        (rowIndex + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), fontFamily, fontSize,
+                        shade));
+                }
 
                 for (int i = 0; i < rowData.Length && i < (input.Headers?.Length ?? 0); i++)
                 {
@@ -173,21 +244,7 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
 
                     cellText = new string(cellText.Where(c => !char.IsControl(c)).ToArray());
 
-                    var cell = new TableCell(
-                        new Paragraph(
-                            new Run(
-                                new RunProperties(
-                                    new RunFonts { Ascii = fontFamily },
-                                    new FontSize
-                                    {
-                                        Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                                    }
-                                ),
-                                new Text(cellText)
-                            )
-                        )
-                    );
-                    tableRow.Append(cell);
+                    tableRow.Append(CreateBodyCell(cellText, fontFamily, fontSize, shade));
                 }
 
                 table.Append(tableRow);
@@ -195,6 +252,32 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
         }
 
         return table;
+    }
+
+    private static TableCell CreateBodyCell(string text, string fontFamily, int fontSize, bool shade)
+    {
+        var cell = new TableCell(
+            new Paragraph(
+                new Run(
+                    new RunProperties(
+                        new RunFonts { Ascii = fontFamily },
+                        new FontSize
+                        {
+                            Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        }
+                    ),
+                    new Text(text)
+                )
+            )
+        );
+
+        if (shade)
+        {
+            cell.PrependChild(new TableCellProperties(
+                new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = AlternateRowFill }));
+        }
+
+        return cell;
     }
 
     private static void AddSimpleContent(Body body, XmlData input, string fontFamily, int fontSize)

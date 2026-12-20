@@ -62,7 +62,7 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         YamlNamingConvention namingConvention = YamlNamingConvention.Original;
         bool convertDataTypes = true;
         bool includeComments = true;
-        bool includeMetadata = true;
+        bool includeMetadata = false;
         bool preserveQuotes = false;
         int indentSize = 2;
         bool useFlowStyle = false;
@@ -78,13 +78,12 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
 
         if (options is Dictionary<string, object> optionsDict)
         {
-            if (optionsDict.TryGetValue("structure", out var structObj) && structObj is YamlStructure structValue)
+            if (OptionReader.TryGetEnum(optionsDict, "structure", out YamlStructure structValue))
             {
                 structure = structValue;
             }
 
-            if (optionsDict.TryGetValue("namingConvention", out var naming) &&
-                naming is YamlNamingConvention namingValue)
+            if (OptionReader.TryGetEnum(optionsDict, "namingConvention", out YamlNamingConvention namingValue))
             {
                 namingConvention = namingValue;
             }
@@ -171,7 +170,7 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
 
         if (includeMetadata)
         {
-            //AddMetadata(sb, input, addTimestamp, customMetadata, indentSize);
+            AddMetadata(sb, input, addTimestamp, customMetadata, indentSize);
         }
 
         switch (structure)
@@ -202,42 +201,41 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         return sb.ToString();
     }
 
-    /*
-        private void AddMetadata(StringBuilder sb, CsvData input, bool addTimestamp,
-            Dictionary<string, object>? customMetadata, int indentSize)
+    private void AddMetadata(StringBuilder sb, CsvData input, bool addTimestamp,
+        Dictionary<string, object>? customMetadata, int indentSize)
+    {
+        sb.AppendLine("metadata:");
+
+        if (addTimestamp)
         {
-            sb.AppendLine("metadata:");
-
-            if (addTimestamp)
-            {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}generated: {GeneratedTimestamp.ForData(_timeProvider)}");
-            }
-
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}source: CSV");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}rows: {input.Rows.Count}");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}columns: {input.Headers.Length}");
-
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}schema:");
-            foreach (var header in input.Headers)
-            {
-                var dataType = DetectColumnDataType(input, header);
-                sb.AppendLine(
-                    $"{GetIndent(indentSize * 2)}{FormatYamlKey(header, YamlNamingConvention.Original)}: {dataType}");
-            }
-
-            if (customMetadata != null)
-            {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}custom:");
-                foreach (var kvp in customMetadata)
-                {
-                    sb.AppendLine(
-                        $"{GetIndent(indentSize * 2)}{kvp.Key}: {FormatYamlValue(kvp.Value, false, null, false, false)}");
-                }
-            }
-
-            sb.AppendLine();
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}generated: {GeneratedTimestamp.ForData(_timeProvider)}");
         }
-    */
+
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}source: CSV");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}rows: {input.Rows.Count}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}columns: {input.Headers.Length}");
+
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}schema:");
+        foreach (var header in input.Headers)
+        {
+            var dataType = DetectColumnDataType(input, header);
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"{GetIndent(indentSize * 2)}{FormatYamlKey(header, YamlNamingConvention.Original)}: {dataType}");
+        }
+
+        if (customMetadata != null)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}custom:");
+            foreach (var kvp in customMetadata)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture,
+                    $"{GetIndent(indentSize * 2)}{kvp.Key}: {FormatYamlValue(kvp.Value, false, null, false, false)}");
+            }
+        }
+
+        sb.AppendLine();
+    }
+
     private static void ConvertToArray(StringBuilder sb, CsvData input, YamlNamingConvention namingConvention,
         bool convertDataTypes, int indentSize, bool useFlowStyle, bool sortKeys, bool includeNullValues,
         bool compactArrays, string? dateFormat, bool escapeSpecialChars, bool preserveQuotes)
@@ -612,9 +610,9 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
 
         return convention switch
         {
-            YamlNamingConvention.CamelCase => ToCamelCase(key),
-            YamlNamingConvention.SnakeCase => ToSnakeCase(key),
-            YamlNamingConvention.KebabCase => ToKebabCase(key),
+            YamlNamingConvention.CamelCase => KeyNaming.ToCamelCase(key),
+            YamlNamingConvention.SnakeCase => KeyNaming.ToSnakeCase(key),
+            YamlNamingConvention.KebabCase => KeyNaming.ToKebabCase(key),
             YamlNamingConvention.LowerCase => key.ToLowerInvariant(),
             _ => key
         };
@@ -641,34 +639,6 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         }
 
         return stringValue;
-    }
-
-    private static string ToCamelCase(string input)
-    {
-        if (string.IsNullOrEmpty(input)) return input;
-        var words = input.Split([' ', '_', '-'], StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0) return input;
-
-        var result = words[0].ToLowerInvariant();
-        for (int i = 1; i < words.Length; i++)
-        {
-            if (words[i].Length > 0)
-            {
-                result += char.ToUpperInvariant(words[i][0]) + words[i].Substring(1).ToLowerInvariant();
-            }
-        }
-
-        return result;
-    }
-
-    private static string ToSnakeCase(string input)
-    {
-        return input.ToLowerInvariant().Replace(" ", "_").Replace("-", "_");
-    }
-
-    private static string ToKebabCase(string input)
-    {
-        return input.ToLowerInvariant().Replace(" ", "-").Replace("_", "-");
     }
 
     private static bool NeedsQuoting(string value)
