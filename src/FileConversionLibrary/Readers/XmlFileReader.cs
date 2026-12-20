@@ -105,15 +105,13 @@ public class XmlFileReader : IFileReader<XmlData>
         };
     }
 
-    private XmlData ParseLeniently(string content, XmlException parseError)
+    private static XmlData ParseLeniently(string content, XmlException parseError)
     {
         if (SafeXml.DeclaresDocumentType(content))
         {
             ExceptionDispatchInfo.Throw(parseError);
         }
 
-        _exceptionHandler?.Handle(new InvalidOperationException("Standard XML parser failed, trying manual parsing",
-            parseError));
         return ManualParseXml(content);
     }
 
@@ -248,113 +246,100 @@ public class XmlFileReader : IFileReader<XmlData>
         return elementCounts?.Name;
     }
 
-    private XmlData ManualParseXml(string content)
+    // Recovers tabular data from malformed (but DTD-free) XML; callers have already rejected DTDs.
+    private static XmlData ManualParseXml(string content)
     {
+        content = content.Replace("\0", string.Empty, StringComparison.Ordinal);
+        content = XmlFallbackPatterns.InvalidXmlCharacters().Replace(content, string.Empty);
+
+        content = WebUtility.HtmlDecode(content);
+
         try
         {
-            content = content.Replace("\0", string.Empty, StringComparison.Ordinal);
-            content = XmlFallbackPatterns.InvalidXmlCharacters().Replace(content, string.Empty);
+            var doc = SafeXml.Parse(content, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
 
-            content = WebUtility.HtmlDecode(content);
+            var headers = ExtractHeaders(doc);
+            var rows = ExtractRows(doc, headers);
 
-            try
+            return new XmlData
             {
-                var doc = SafeXml.Parse(content, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
-
-                var headers = ExtractHeaders(doc);
-                var rows = ExtractRows(doc, headers);
-
-                return new XmlData
-                {
-                    Document = doc,
-                    Headers = headers,
-                    Rows = rows,
-                    RootElementName = doc.Root?.Name.LocalName ?? "root",
-                    XmlVersion = doc.Declaration?.Version ?? "1.0",
-                    Encoding = doc.Declaration?.Encoding ?? "UTF-8"
-                };
-            }
-            catch (Exception parseEx)
-            {
-                _exceptionHandler?.Handle(
-                    new InvalidOperationException("XDocument.Parse failed during manual parse, falling back to regex",
-                        parseEx));
-
-                var rows = new List<Dictionary<string, string>>();
-                var allHeaders = new HashSet<string>();
-
-                var rowMatches = XmlFallbackPatterns.ElementWithContent().Matches(content);
-
-                foreach (Match rowMatch in rowMatches)
-                {
-                    var rowContent = rowMatch.Groups[2].Value;
-                    var row = new Dictionary<string, string>();
-
-                    var elementMatches = XmlFallbackPatterns.ElementWithContent().Matches(rowContent);
-
-                    foreach (Match elementMatch in elementMatches)
-                    {
-                        var elementName = elementMatch.Groups[1].Value;
-                        var elementContent = elementMatch.Groups[2].Value;
-
-                        if (elementContent.StartsWith("<![CDATA[", StringComparison.Ordinal) &&
-                            elementContent.EndsWith("]]>", StringComparison.Ordinal))
-                        {
-                            elementContent = elementContent.Substring(9, elementContent.Length - 12);
-                        }
-
-                        elementContent = WebUtility.HtmlDecode(elementContent);
-
-                        row[elementName] = elementContent;
-                        allHeaders.Add(elementName);
-                    }
-
-                    var attrMatches = XmlFallbackPatterns.Attribute().Matches(rowMatch.Value);
-
-                    foreach (Match attrMatch in attrMatches)
-                    {
-                        var attrName = "attr_" + attrMatch.Groups[1].Value;
-                        var attrValue = attrMatch.Groups[2].Success
-                            ? attrMatch.Groups[2].Value
-                            : attrMatch.Groups[3].Value;
-                        row[attrName] = attrValue;
-                        allHeaders.Add(attrName);
-                    }
-
-                    rows.Add(row);
-                }
-
-                var headerArray = allHeaders.OrderBy(h => h).ToArray();
-                var dataRows = new List<string[]>();
-
-                foreach (var row in rows)
-                {
-                    var dataRow = new string[headerArray.Length];
-                    for (int i = 0; i < headerArray.Length; i++)
-                    {
-                        dataRow[i] = row.TryGetValue(headerArray[i], out var value) ? value : string.Empty;
-                    }
-
-                    dataRows.Add(dataRow);
-                }
-
-                _exceptionHandler?.Handle(
-                    new InvalidOperationException("Successfully parsed XML using manual parser (fallback)"));
-                return new XmlData
-                {
-                    Headers = headerArray,
-                    Rows = dataRows,
-                    Document = new XDocument(),
-                    RootElementName = "root",
-                    XmlVersion = "1.0",
-                    Encoding = "UTF-8"
-                };
-            }
+                Document = doc,
+                Headers = headers,
+                Rows = rows,
+                RootElementName = doc.Root?.Name.LocalName ?? "root",
+                XmlVersion = doc.Declaration?.Version ?? "1.0",
+                Encoding = doc.Declaration?.Encoding ?? "UTF-8"
+            };
         }
-        catch (Exception ex)
+        catch (XmlException)
         {
-            _exceptionHandler?.Handle(new InvalidOperationException("Manual XML parsing failed", ex));
-            throw;
+            var rows = new List<Dictionary<string, string>>();
+            var allHeaders = new HashSet<string>();
+
+            var rowMatches = XmlFallbackPatterns.ElementWithContent().Matches(content);
+
+            foreach (Match rowMatch in rowMatches)
+            {
+                var rowContent = rowMatch.Groups[2].Value;
+                var row = new Dictionary<string, string>();
+
+                var elementMatches = XmlFallbackPatterns.ElementWithContent().Matches(rowContent);
+
+                foreach (Match elementMatch in elementMatches)
+                {
+                    var elementName = elementMatch.Groups[1].Value;
+                    var elementContent = elementMatch.Groups[2].Value;
+
+                    if (elementContent.StartsWith("<![CDATA[", StringComparison.Ordinal) &&
+                        elementContent.EndsWith("]]>", StringComparison.Ordinal))
+                    {
+                        elementContent = elementContent.Substring(9, elementContent.Length - 12);
+                    }
+
+                    elementContent = WebUtility.HtmlDecode(elementContent);
+
+                    row[elementName] = elementContent;
+                    allHeaders.Add(elementName);
+                }
+
+                var attrMatches = XmlFallbackPatterns.Attribute().Matches(rowMatch.Value);
+
+                foreach (Match attrMatch in attrMatches)
+                {
+                    var attrName = "attr_" + attrMatch.Groups[1].Value;
+                    var attrValue = attrMatch.Groups[2].Success
+                        ? attrMatch.Groups[2].Value
+                        : attrMatch.Groups[3].Value;
+                    row[attrName] = attrValue;
+                    allHeaders.Add(attrName);
+                }
+
+                rows.Add(row);
+            }
+
+            var headerArray = allHeaders.OrderBy(h => h).ToArray();
+            var dataRows = new List<string[]>();
+
+            foreach (var row in rows)
+            {
+                var dataRow = new string[headerArray.Length];
+                for (int i = 0; i < headerArray.Length; i++)
+                {
+                    dataRow[i] = row.TryGetValue(headerArray[i], out var value) ? value : string.Empty;
+                }
+
+                dataRows.Add(dataRow);
+            }
+
+            return new XmlData
+            {
+                Headers = headerArray,
+                Rows = dataRows,
+                Document = new XDocument(),
+                RootElementName = "root",
+                XmlVersion = "1.0",
+                Encoding = "UTF-8"
+            };
         }
     }
 }

@@ -103,4 +103,36 @@ public class CsvFileReaderTests
 
         Assert.ThrowsAsync<FileNotFoundException>(() => _reader.ReadAsync(path));
     }
+
+    // ---- The handler hears about failures only, never about successful recovery ----
+
+    private sealed class CountingHandler : FileConversionLibrary.Interfaces.IExceptionHandler
+    {
+        public List<Exception> Received { get; } = [];
+
+        public void Handle(Exception exception) => Received.Add(exception);
+    }
+
+    [Test]
+    public async Task ReadAsync_RaggedRowsRecoveredByCustomParser_DoesNotNotifyHandler()
+    {
+        var handler = new CountingHandler();
+        var path = WriteFile("a,b\n1,2,3\n4\n");
+
+        var result = await new CsvFileReader(handler).ReadAsync(path);
+
+        Assert.That(result.Rows, Is.Not.Empty);
+        Assert.That(handler.Received, Is.Empty);
+    }
+
+    [Test]
+    public void ReadAsync_MissingFile_NotifiesHandlerOnce()
+    {
+        var handler = new CountingHandler();
+
+        Assert.ThrowsAsync<FileNotFoundException>(
+            () => new CsvFileReader(handler).ReadAsync(Path.Combine(_tempDirectory, "missing.csv")));
+
+        Assert.That(handler.Received, Has.Count.EqualTo(1));
+    }
 }

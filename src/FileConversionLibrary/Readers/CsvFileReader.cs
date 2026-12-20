@@ -108,7 +108,7 @@ public class CsvFileReader : IFileReader<CsvData>
         return detectedDelimiter;
     }
 
-    private async Task<CsvData> ReadCoreAsync(Func<TextReader> openReader, char delimiter,
+    private static async Task<CsvData> ReadCoreAsync(Func<TextReader> openReader, char delimiter,
         CancellationToken cancellationToken = default)
     {
         try
@@ -158,7 +158,8 @@ public class CsvFileReader : IFileReader<CsvData>
         }
     }
 
-    private CsvData ReadWithCustomParser(string contents, char delimiter)
+    // Recovers rows with missing or extra fields that CsvHelper rejects.
+    private static CsvData ReadWithCustomParser(string contents, char delimiter)
     {
         var headers = new List<string>();
         var rows = new List<string[]>();
@@ -184,7 +185,6 @@ public class CsvFileReader : IFileReader<CsvData>
             rows.Add(fields.ToArray());
         }
 
-        _exceptionHandler?.Handle(new InvalidOperationException("Used custom CSV parser"));
         return new CsvData { Headers = headers.ToArray(), Rows = rows };
     }
 

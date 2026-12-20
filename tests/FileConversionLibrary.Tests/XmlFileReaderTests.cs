@@ -176,4 +176,35 @@ public class XmlFileReaderTests
 
         Assert.That(result.Rows, Is.Not.Empty);
     }
+
+    // ---- The handler hears about failures only, never about successful recovery ----
+
+    private sealed class CountingHandler : FileConversionLibrary.Interfaces.IExceptionHandler
+    {
+        public List<Exception> Received { get; } = [];
+
+        public void Handle(Exception exception) => Received.Add(exception);
+    }
+
+    [Test]
+    public async Task ReadAsync_MalformedXmlRecoveredByFallback_DoesNotNotifyHandler()
+    {
+        var handler = new CountingHandler();
+        var path = WriteFile("malformed.xml", "<root><item><name>A</name></item><item><name>B</name></item>");
+
+        await new XmlFileReader(handler).ReadAsync(path);
+
+        Assert.That(handler.Received, Is.Empty);
+    }
+
+    [Test]
+    public void ReadAsync_DtdDocument_NotifiesHandlerOnce()
+    {
+        var handler = new CountingHandler();
+        var path = WriteFile("dtd.xml", "<!DOCTYPE r [<!ENTITY e \"x\">]><r><a>&e;</a><a>2</a></r>");
+
+        Assert.ThrowsAsync<XmlException>(() => new XmlFileReader(handler).ReadAsync(path));
+
+        Assert.That(handler.Received, Has.Count.EqualTo(1));
+    }
 }

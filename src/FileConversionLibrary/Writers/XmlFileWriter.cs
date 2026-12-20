@@ -91,7 +91,7 @@ public class XmlFileWriter : IFileWriter<string>
         }
     }
 
-    private async Task WriteRawXmlAsync(string filePath, string xmlData, bool useIndent, string indentChars,
+    private static async Task WriteRawXmlAsync(string filePath, string xmlData, bool useIndent, string indentChars,
         bool expandEntities)
     {
         if (!xmlData.TrimStart().StartsWith("<?xml", StringComparison.Ordinal))
@@ -100,7 +100,5 @@ public class XmlFileWriter : IFileWriter<string>
         }
 
         await File.WriteAllTextAsync(filePath, xmlData, Encoding.UTF8).ConfigureAwait(false);
-
-        _exceptionHandler?.Handle(new InvalidOperationException("Used raw XML writing due to parsing issues"));
     }
 }
