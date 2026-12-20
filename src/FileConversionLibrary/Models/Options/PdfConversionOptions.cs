@@ -53,4 +53,13 @@ public class PdfConversionOptions : ConversionOptions
     /// One of the standard PDF fonts: "Helvetica", "Times-Roman" or "Courier". Default: "Helvetica".
     /// </summary>
     public string FontFamily { get; set; } = "Helvetica";
+
+    /// <summary>
+    /// Path to a TrueType or OpenType font file (.ttf, .otf, .ttc with ",index") to use instead of
+    /// <see cref="FontFamily"/>. The standard PDF fonts only cover Western European characters; set this to a
+    /// font with the scripts you need (Cyrillic, Greek, CJK, ...) to keep that text in the PDF. The font is
+    /// embedded (subset) in Unicode. Default: <see langword="null"/> (use <see cref="FontFamily"/>).
+    /// </summary>
+    /// <remarks>Since 1.9.</remarks>
+    public string? FontPath { get; set; }
 }

@@ -113,6 +113,9 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
             }
         }
 
+        // Resolved before any output is produced, so a wrong path fails fast as a bad argument.
+        var customFont = PdfFonts.FromOptions(options as IReadOnlyDictionary<string, object>);
+
         using (var memoryStream = new MemoryStream())
         {
             var document = new Document(landscapeOrientation ? PageSize.A4.Rotate() : PageSize.A4, 50, 50, 50, 50);
@@ -127,18 +130,28 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
             document.AddCreationDate();
             document.AddCreator("FileConversionLibrary");
 
-            var font = fontFamily == null
-                ? FontFactory.GetFont(FontFactory.HELVETICA, fontSize)
+            // A custom font (FontPath) replaces every standard font, so no text falls back to a font without its glyphs.
+            var font = customFont != null ? new Font(customFont, fontSize)
+                : fontFamily == null ? FontFactory.GetFont(FontFactory.HELVETICA, fontSize)
                 : FontFactory.GetFont(fontFamily, fontSize);
-            var headerFont = fontFamily == null
-                ? FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize)
+            var headerFont = customFont != null ? new Font(customFont, fontSize, Font.BOLD)
+                : fontFamily == null ? FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize)
                 : FontFactory.GetFont(fontFamily, fontSize, Font.BOLD);
+            var titleFont = customFont != null ? new Font(customFont, fontSize + 6, Font.BOLD)
+                : fontFamily == null ? FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize + 6)
+                : FontFactory.GetFont(fontFamily, fontSize + 6, Font.BOLD);
+            var cdataFont = customFont != null ? new Font(customFont, fontSize - 0.5f)
+                : FontFactory.GetFont(FontFactory.COURIER, fontSize - 0.5f);
+            var commentFont = customFont != null ? new Font(customFont, fontSize - 0.5f, Font.ITALIC)
+                : FontFactory.GetFont(FontFactory.HELVETICA_OBLIQUE, fontSize - 0.5f);
+            var elementFont = customFont != null ? new Font(customFont, fontSize, Font.BOLD)
+                : FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize);
+            var attributeFont = customFont != null ? new Font(customFont, fontSize - 0.5f, Font.ITALIC)
+                : FontFactory.GetFont(FontFactory.HELVETICA_OBLIQUE, fontSize - 0.5f);
 
             if (!string.IsNullOrEmpty(title))
             {
-                document.Add(new Paragraph(title, fontFamily == null
-                    ? FontFactory.GetFont(FontFactory.HELVETICA_BOLD, fontSize + 6)
-                    : FontFactory.GetFont(fontFamily, fontSize + 6, Font.BOLD))
+                document.Add(new Paragraph(title, titleFont)
                 {
                     Alignment = Element.ALIGN_CENTER,
                     SpacingAfter = 20f
@@ -153,8 +166,6 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
                     SpacingAfter = 15f
                 });
             }
-            var cdataFont = FontFactory.GetFont(FontFactory.COURIER, fontSize - 0.5f);
-            var commentFont = FontFactory.GetFont(FontFactory.HELVETICA_OBLIQUE, fontSize - 0.5f);
 
             if (hierarchicalView && input.Document?.Root != null)
             {
@@ -164,8 +175,8 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
                 structureHeading.SpacingAfter = 20f;
                 document.Add(structureHeading);
 
-                AddHierarchicalContent(document, input.Document.Root, font, cdataFont, commentFont,
-                    includeCData, includeComments);
+                AddHierarchicalContent(document, input.Document.Root, font, elementFont, attributeFont, cdataFont,
+                    commentFont, includeCData, includeComments);
             }
             else if (input.Headers != null && input.Rows != null && input.Headers.Length > 0)
             {
@@ -265,8 +276,8 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
 
                 if (input.Document?.Root != null)
                 {
-                    AddHierarchicalContent(document, input.Document.Root, font, cdataFont, commentFont,
-                        includeCData, includeComments);
+                    AddHierarchicalContent(document, input.Document.Root, font, elementFont, attributeFont, cdataFont,
+                        commentFont, includeCData, includeComments);
                 }
                 else
                 {
@@ -280,22 +291,20 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
         }
     }
 
-    private static void AddHierarchicalContent(Document document, XElement element, Font font, Font cdataFont,
-        Font commentFont, bool includeCData, bool includeComments, int level = 0)
+    private static void AddHierarchicalContent(Document document, XElement element, Font font, Font elementFont,
+        Font attributeFont, Font cdataFont, Font commentFont, bool includeCData, bool includeComments, int level = 0)
     {
         string indent = new string(' ', level * 4);
 
-        var elementFont = FontFactory.GetFont(FontFactory.HELVETICA_BOLD, font.Size);
         var elementNameParagraph = new Paragraph($"{indent}{element.Name.LocalName}", elementFont);
         elementNameParagraph.SpacingBefore = level == 0 ? 0 : 5f;
         document.Add(elementNameParagraph);
 
         if (element.Attributes().Any())
         {
-            var attrFont = FontFactory.GetFont(FontFactory.HELVETICA_OBLIQUE, font.Size - 0.5f);
             foreach (var attr in element.Attributes().Where(a => !a.IsNamespaceDeclaration))
             {
-                document.Add(new Paragraph($"{indent}  @{attr.Name.LocalName}: {attr.Value}", attrFont));
+                document.Add(new Paragraph($"{indent}  @{attr.Name.LocalName}: {attr.Value}", attributeFont));
             }
         }
 
@@ -345,7 +354,7 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
 
         foreach (var child in element.Elements())
         {
-            AddHierarchicalContent(document, child, font, cdataFont, commentFont,
+            AddHierarchicalContent(document, child, font, elementFont, attributeFont, cdataFont, commentFont,
                 includeCData, includeComments, level + 1);
         }
     }

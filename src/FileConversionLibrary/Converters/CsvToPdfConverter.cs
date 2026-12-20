@@ -117,6 +117,9 @@ public class CsvToPdfConverter : IConverter<CsvData, byte[]>
             }
         }
 
+        // Resolved before any output is produced, so a wrong path fails fast as a bad argument.
+        var customFont = PdfFonts.FromOptions(options as IReadOnlyDictionary<string, object>);
+
         using (var memoryStream = new MemoryStream())
         {
             Rectangle pageSizeRect = landscapeOrientation ? pageSize.Rotate() : pageSize;
@@ -133,7 +136,7 @@ public class CsvToPdfConverter : IConverter<CsvData, byte[]>
             document.AddCreator("FileConversionLibrary");
             document.AddSubject("CSV to PDF Conversion");
 
-            var baseFont = BaseFont.CreateFont(fontFamily, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
+            var baseFont = customFont ?? BaseFont.CreateFont(fontFamily, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
             var headerFont = new Font(baseFont, fontSize + 1, Font.BOLD);
             var cellFont = new Font(baseFont, fontSize);
             var titleFont = new Font(baseFont, fontSize + 6, Font.BOLD);

@@ -18,6 +18,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- PT Sans (SIL OFL 1.1, see OFL.txt): a Cyrillic-capable font for PdfConversionOptions.FontPath tests -->
+    <None Include="TestAssets\**\*" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\FileConversionLibrary\FileConversionLibrary.csproj"/>
   </ItemGroup>
 
