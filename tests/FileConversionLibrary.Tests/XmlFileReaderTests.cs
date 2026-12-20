@@ -2,8 +2,7 @@ using System.Xml;
 using FileConversionLibrary.Exceptions;
 using FileConversionLibrary.Readers;
 
-// CS0618: the reader still fills the obsolete XmlData.Headers/Rows for backward compatibility; the tests check that contract.
-#pragma warning disable CS0618
+#pragma warning disable CS0618 // the reader still fills the obsolete XmlData.Headers/Rows; the tests check that contract
 
 namespace FileConversionLibrary.Tests;
 

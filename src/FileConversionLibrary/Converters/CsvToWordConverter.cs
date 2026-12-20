@@ -185,6 +185,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
                 // The section properties (page size and orientation) must be the last child of the body.
                 SetupPageSettings(body, pageOrientation);
 
+                WordSchemaNormalizer.Normalize(mainPart.Document);
                 wordDocument.Save();
             }
 

@@ -166,6 +166,9 @@ public class XmlToWordConverter : IConverter<XmlData, byte[]>
                     CsvToWordConverter.SetupPageSettings(body, "Landscape");
                 }
 
+                WordSchemaNormalizer.Normalize(mainPart.Document);
+                WordSchemaNormalizer.Normalize(stylesPart.Styles!);
+                stylesPart.Styles!.Save();
                 mainPart.Document.Save();
             }
 
