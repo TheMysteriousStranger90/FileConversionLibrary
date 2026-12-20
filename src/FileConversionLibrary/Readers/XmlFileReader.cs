@@ -8,7 +8,7 @@ using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Readers;
 
-public class XmlFileReader : IFileReader<XmlData>
+public class XmlFileReader : IFileReader<XmlData>, ICancellableFileReader<XmlData>
 {
     private readonly IExceptionHandler? _exceptionHandler;
 
@@ -17,10 +17,19 @@ public class XmlFileReader : IFileReader<XmlData>
         _exceptionHandler = exceptionHandler;
     }
 
-    public async Task<XmlData> ReadAsync(string filePath, object? options = null)
+    public Task<XmlData> ReadAsync(string filePath, object? options = null) =>
+        ReadFileAsync(filePath, options, CancellationToken.None);
+
+    Task<XmlData> ICancellableFileReader<XmlData>.ReadAsync(string filePath, object? options,
+        CancellationToken cancellationToken) =>
+        ReadFileAsync(filePath, options, cancellationToken);
+
+    private async Task<XmlData> ReadFileAsync(string filePath, object? options, CancellationToken cancellationToken)
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (!File.Exists(filePath))
             {
                 throw new FileNotFoundException($"XML file not found: {filePath}");
@@ -42,16 +51,16 @@ public class XmlFileReader : IFileReader<XmlData>
 
             try
             {
-                var doc = await SafeXml.LoadFileAsync(filePath, loadOptions).ConfigureAwait(false);
+                var doc = await SafeXml.LoadFileAsync(filePath, loadOptions, cancellationToken).ConfigureAwait(false);
                 return CreateXmlData(doc);
             }
             catch (XmlException ex)
             {
-                var content = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+                var content = await File.ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(false);
                 return ParseLeniently(content, ex);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
@@ -82,7 +91,7 @@ public class XmlFileReader : IFileReader<XmlData>
                 return ParseLeniently(content, ex);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;

@@ -7,7 +7,7 @@ using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Readers;
 
-public class CsvFileReader : IFileReader<CsvData>
+public class CsvFileReader : IFileReader<CsvData>, ICancellableFileReader<CsvData>
 {
     private const int DelimiterSampleLines = 5;
 
@@ -20,10 +20,19 @@ public class CsvFileReader : IFileReader<CsvData>
         _exceptionHandler = exceptionHandler;
     }
 
-    public async Task<CsvData> ReadAsync(string filePath, object? options = null)
+    public Task<CsvData> ReadAsync(string filePath, object? options = null) =>
+        ReadFileAsync(filePath, options, CancellationToken.None);
+
+    Task<CsvData> ICancellableFileReader<CsvData>.ReadAsync(string filePath, object? options,
+        CancellationToken cancellationToken) =>
+        ReadFileAsync(filePath, options, cancellationToken);
+
+    private async Task<CsvData> ReadFileAsync(string filePath, object? options, CancellationToken cancellationToken)
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (!File.Exists(filePath))
             {
                 throw new FileNotFoundException($"CSV file not found: {filePath}");
@@ -37,12 +46,12 @@ public class CsvFileReader : IFileReader<CsvData>
             else
             {
                 using var sampleReader = OpenFile(filePath);
-                delimiter = await DetectDelimiterAsync(sampleReader).ConfigureAwait(false);
+                delimiter = await DetectDelimiterAsync(sampleReader, cancellationToken).ConfigureAwait(false);
             }
 
-            return await ReadCoreAsync(() => OpenFile(filePath), delimiter).ConfigureAwait(false);
+            return await ReadCoreAsync(() => OpenFile(filePath), delimiter, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
@@ -57,12 +66,12 @@ public class CsvFileReader : IFileReader<CsvData>
             cancellationToken.ThrowIfCancellationRequested();
 
             using var sampleReader = new StringReader(content);
-            var delimiter = await DetectDelimiterAsync(sampleReader).ConfigureAwait(false);
+            var delimiter = await DetectDelimiterAsync(sampleReader, cancellationToken).ConfigureAwait(false);
 
             return await ReadCoreAsync(() => new StringReader(content), delimiter, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
@@ -72,11 +81,11 @@ public class CsvFileReader : IFileReader<CsvData>
     private static StreamReader OpenFile(string filePath) =>
         new(filePath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
 
-    private static async Task<char> DetectDelimiterAsync(TextReader reader)
+    private static async Task<char> DetectDelimiterAsync(TextReader reader, CancellationToken cancellationToken)
     {
         var firstLines = new List<string>(DelimiterSampleLines);
         while (firstLines.Count < DelimiterSampleLines &&
-               await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+               await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
         {
             firstLines.Add(line);
         }

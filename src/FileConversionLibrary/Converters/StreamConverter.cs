@@ -17,42 +17,55 @@ public class StreamConverter : IStreamConverter
         _exceptionHandler = exceptionHandler;
     }
 
-    public async Task<Stream> ConvertAsync(Stream input, ConversionOptions options)
+    public Task<Stream> ConvertAsync(Stream input, ConversionOptions options) =>
+        ConvertAsync(input, options, CancellationToken.None);
+
+    public Task<byte[]> ConvertToBytesAsync(Stream input, ConversionOptions options) =>
+        ConvertToBytesAsync(input, options, CancellationToken.None);
+
+    public Task<string> ConvertToStringAsync(Stream input, ConversionOptions options) =>
+        ConvertToStringAsync(input, options, CancellationToken.None);
+
+    internal async Task<Stream> ConvertAsync(Stream input, ConversionOptions options,
+        CancellationToken cancellationToken)
     {
         try
         {
-            var result = await ConvertToBytesCoreAsync(input, options, CancellationToken.None).ConfigureAwait(false);
+            var result = await ConvertToBytesCoreAsync(input, options, cancellationToken).ConfigureAwait(false);
             return new MemoryStream(result);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
         }
     }
 
-    public async Task<byte[]> ConvertToBytesAsync(Stream input, ConversionOptions options)
+    internal async Task<byte[]> ConvertToBytesAsync(Stream input, ConversionOptions options,
+        CancellationToken cancellationToken)
     {
         try
         {
-            return await ConvertToBytesCoreAsync(input, options, CancellationToken.None).ConfigureAwait(false);
+            return await ConvertToBytesCoreAsync(input, options, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
         }
     }
 
-    public async Task<string> ConvertToStringAsync(Stream input, ConversionOptions options)
+    internal async Task<string> ConvertToStringAsync(Stream input, ConversionOptions options,
+        CancellationToken cancellationToken)
     {
         try
         {
-            var data = await ReadDataFromStreamAsync(input, options.SourceFormat, CancellationToken.None)
+            var data = await ReadDataFromStreamAsync(input, options.SourceFormat, cancellationToken)
                 .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             return ConvertToText(data, options);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
@@ -64,6 +77,7 @@ public class StreamConverter : IStreamConverter
     {
         var data = await ReadDataFromStreamAsync(input, options.SourceFormat, cancellationToken)
             .ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
 
         return options.TargetFormat.ToLowerInvariant() switch
         {

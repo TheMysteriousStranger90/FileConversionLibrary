@@ -2,7 +2,7 @@ using FileConversionLibrary.Interfaces;
 
 namespace FileConversionLibrary.Writers;
 
-public class WordFileWriter : IFileWriter<byte[]>
+public class WordFileWriter : IFileWriter<byte[]>, ICancellableFileWriter<byte[]>
 {
     private readonly IExceptionHandler? _exceptionHandler;
 
@@ -11,7 +11,14 @@ public class WordFileWriter : IFileWriter<byte[]>
         _exceptionHandler = exceptionHandler;
     }
 
-    public async Task WriteAsync(string filePath, byte[] data, object? options = null)
+    public Task WriteAsync(string filePath, byte[] data, object? options = null) =>
+        WriteCoreAsync(filePath, data, CancellationToken.None);
+
+    Task ICancellableFileWriter<byte[]>.WriteAsync(string filePath, byte[] data, object? options,
+        CancellationToken cancellationToken) =>
+        WriteCoreAsync(filePath, data, cancellationToken);
+
+    private async Task WriteCoreAsync(string filePath, byte[] data, CancellationToken cancellationToken)
     {
         try
         {
@@ -21,9 +28,9 @@ public class WordFileWriter : IFileWriter<byte[]>
                 filePath = Path.ChangeExtension(filePath, ".docx");
             }
 
-            await File.WriteAllBytesAsync(filePath, data).ConfigureAwait(false);
+            await AtomicFile.WriteBytesAsync(filePath, data, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;

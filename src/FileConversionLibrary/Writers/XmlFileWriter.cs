@@ -6,7 +6,7 @@ using FileConversionLibrary.Readers;
 
 namespace FileConversionLibrary.Writers;
 
-public class XmlFileWriter : IFileWriter<string>
+public class XmlFileWriter : IFileWriter<string>, ICancellableFileWriter<string>
 {
     private readonly IExceptionHandler? _exceptionHandler;
 
@@ -15,7 +15,15 @@ public class XmlFileWriter : IFileWriter<string>
         _exceptionHandler = exceptionHandler;
     }
 
-    public async Task WriteAsync(string filePath, string data, object? options = null)
+    public Task WriteAsync(string filePath, string data, object? options = null) =>
+        WriteCoreAsync(filePath, data, options, CancellationToken.None);
+
+    Task ICancellableFileWriter<string>.WriteAsync(string filePath, string data, object? options,
+        CancellationToken cancellationToken) =>
+        WriteCoreAsync(filePath, data, options, cancellationToken);
+
+    private async Task WriteCoreAsync(string filePath, string data, object? options,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -27,7 +35,6 @@ public class XmlFileWriter : IFileWriter<string>
             bool useIndent = true;
             string indentChars = "  ";
             bool useTabs = false;
-            bool expandEntities = false;
 
             if (options is Dictionary<string, object> optionsDict)
             {
@@ -46,11 +53,6 @@ public class XmlFileWriter : IFileWriter<string>
                 {
                     indentChars = new string(' ', sizeValue);
                 }
-
-                if (optionsDict.TryGetValue("expandEntities", out var expand) && expand is bool expandValue)
-                {
-                    expandEntities = expandValue;
-                }
             }
 
             try
@@ -68,37 +70,35 @@ public class XmlFileWriter : IFileWriter<string>
                     Async = true
                 };
 
-                var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None,
-                    bufferSize: 4096, FileOptions.Asynchronous);
-                await using (stream.ConfigureAwait(false))
+                await AtomicFile.WriteAsync(filePath, async (stream, ct) =>
                 {
                     var writer = XmlWriter.Create(stream, settings);
                     await using (writer.ConfigureAwait(false))
                     {
-                        await doc.SaveAsync(writer, CancellationToken.None).ConfigureAwait(false);
+                        await doc.SaveAsync(writer, ct).ConfigureAwait(false);
                     }
-                }
+                }, cancellationToken).ConfigureAwait(false);
             }
             catch (XmlException)
             {
-                await WriteRawXmlAsync(filePath, data, useIndent, indentChars, expandEntities).ConfigureAwait(false);
+                await WriteRawXmlAsync(filePath, data, cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _exceptionHandler?.Handle(ex);
             throw;
         }
     }
 
-    private static async Task WriteRawXmlAsync(string filePath, string xmlData, bool useIndent, string indentChars,
-        bool expandEntities)
+    // The converters always produce well-formed XML; this path only keeps hand-made input that the parser rejects.
+    private static async Task WriteRawXmlAsync(string filePath, string xmlData, CancellationToken cancellationToken)
     {
         if (!xmlData.TrimStart().StartsWith("<?xml", StringComparison.Ordinal))
         {
             xmlData = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + xmlData;
         }
 
-        await File.WriteAllTextAsync(filePath, xmlData, Encoding.UTF8).ConfigureAwait(false);
+        await AtomicFile.WriteTextAsync(filePath, xmlData, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
     }
 }
