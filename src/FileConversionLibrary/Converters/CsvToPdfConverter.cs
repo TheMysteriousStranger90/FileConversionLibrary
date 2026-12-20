@@ -6,10 +6,15 @@ using iTextSharp.text.pdf;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts CSV data to PDF. Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class CsvToPdfConverter : IConverter<CsvData, byte[]>
 {
     private readonly TimeProvider _timeProvider;
 
+    /// <summary>Creates a converter that stamps "generated" times with the system clock (UTC).</summary>
     public CsvToPdfConverter()
         : this(TimeProvider.System)
     {
@@ -20,6 +25,14 @@ public class CsvToPdfConverter : IConverter<CsvData, byte[]>
         _timeProvider = timeProvider;
     }
 
+    /// <summary>Converts <paramref name="input"/> to PDF.</summary>
+    /// <param name="input">The CSV data; it needs at least one header.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.PdfConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The PDF document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public byte[] Convert(CsvData input, object? options = null)
     {
         if (input?.Headers == null || input.Rows == null)

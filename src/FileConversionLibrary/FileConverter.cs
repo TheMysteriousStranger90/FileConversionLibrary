@@ -9,6 +9,11 @@ using FileConversionLibrary.Writers;
 
 namespace FileConversionLibrary;
 
+/// <summary>
+/// Converts CSV and XML to JSON, PDF, Word, XML, YAML and CSV, from files, streams or in-memory data.
+/// Instances are stateless and thread-safe; register one with
+/// <c>services.AddFileConverter()</c> or create one with <see cref="FileConverter()"/>.
+/// </summary>
 public class FileConverter
 {
     private static readonly Lazy<FileConverter> SharedInstance = new(() => new FileConverter());
@@ -27,6 +32,7 @@ public class FileConverter
 
     // Since 1.9 the default instance reports errors only through exceptions; a library must not write to the
     // caller's console. Pass a ConsoleExceptionHandler to the other constructor to get the 1.8 output back.
+    /// <summary>Creates a converter with the library's own readers and writers and no exception handler.</summary>
     public FileConverter()
         : this(exceptionHandler: null)
     {
@@ -40,6 +46,17 @@ public class FileConverter
     {
     }
 
+    /// <summary>Creates a converter from custom readers and writers.</summary>
+    /// <param name="csvReader">Reads CSV files.</param>
+    /// <param name="jsonWriter">Writes JSON files.</param>
+    /// <param name="xmlWriter">Writes XML files.</param>
+    /// <param name="yamlWriter">Writes YAML files.</param>
+    /// <param name="pdfWriter">Writes PDF files.</param>
+    /// <param name="wordWriter">Writes Word files.</param>
+    /// <param name="xmlReader">Reads XML files.</param>
+    /// <param name="csvWriter">Writes CSV files.</param>
+    /// <param name="converterFactory">Supplies the format converters.</param>
+    /// <param name="exceptionHandler">Notified once per failed conversion, or <see langword="null"/>.</param>
     public FileConverter(
         IFileReader<CsvData> csvReader,
         IFileWriter<string> jsonWriter,
@@ -73,6 +90,7 @@ public class FileConverter
               "new FileConverter(). GetInstance() will be removed in 2.0.")]
     public static FileConverter GetInstance() => SharedInstance.Value;
 
+    /// <inheritdoc cref="ConvertCsvToJsonAsync(string, string, JsonConversionOptions, CancellationToken)"/>
     public Task ConvertCsvToJsonAsync(string csvFilePath, string jsonOutputPath,
         JsonConversionOptions? options = null) =>
         ConvertCsvToJsonAsync(csvFilePath, jsonOutputPath, options, CancellationToken.None);
@@ -95,6 +113,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_jsonWriter, jsonOutputPath, output, options, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertCsvToPdfAsync(string, string, PdfConversionOptions, CancellationToken)"/>
     public Task ConvertCsvToPdfAsync(string csvFilePath, string pdfOutputPath,
         PdfConversionOptions? options = null) =>
         ConvertCsvToPdfAsync(csvFilePath, pdfOutputPath, options, CancellationToken.None);
@@ -117,6 +136,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_pdfWriter, pdfOutputPath, output, null, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertCsvToWordAsync(string, string, WordConversionOptions, CancellationToken)"/>
     public Task ConvertCsvToWordAsync(string csvFilePath, string wordOutputPath,
         WordConversionOptions? options = null) =>
         ConvertCsvToWordAsync(csvFilePath, wordOutputPath, options, CancellationToken.None);
@@ -139,6 +159,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_wordWriter, wordOutputPath, output, null, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertCsvToXmlAsync(string, string, XmlConversionOptions, CancellationToken)"/>
     public Task ConvertCsvToXmlAsync(string csvFilePath, string xmlOutputPath,
         XmlConversionOptions? options = null) =>
         ConvertCsvToXmlAsync(csvFilePath, xmlOutputPath, options, CancellationToken.None);
@@ -161,6 +182,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_xmlWriter, xmlOutputPath, output, options, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertCsvToYamlAsync(string, string, YamlConversionOptions, CancellationToken)"/>
     public Task ConvertCsvToYamlAsync(string csvFilePath, string yamlOutputPath,
         YamlConversionOptions? options = null) =>
         ConvertCsvToYamlAsync(csvFilePath, yamlOutputPath, options, CancellationToken.None);
@@ -183,6 +205,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_yamlWriter, yamlOutputPath, output, null, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertXmlToCsvAsync(string, string, CsvConversionOptions, CancellationToken)"/>
     public Task ConvertXmlToCsvAsync(string xmlFilePath, string csvOutputPath,
         CsvConversionOptions? options = null) =>
         ConvertXmlToCsvAsync(xmlFilePath, csvOutputPath, options, CancellationToken.None);
@@ -205,6 +228,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_csvWriter, csvOutputPath, output, null, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertXmlToJsonAsync(string, string, JsonConversionOptions, CancellationToken)"/>
     public Task ConvertXmlToJsonAsync(string xmlFilePath, string jsonOutputPath,
         JsonConversionOptions? options = null) =>
         ConvertXmlToJsonAsync(xmlFilePath, jsonOutputPath, options, CancellationToken.None);
@@ -227,6 +251,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_jsonWriter, jsonOutputPath, output, options, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertXmlToPdfAsync(string, string, PdfConversionOptions, CancellationToken)"/>
     public Task ConvertXmlToPdfAsync(string xmlFilePath, string pdfOutputPath,
         PdfConversionOptions? options = null) =>
         ConvertXmlToPdfAsync(xmlFilePath, pdfOutputPath, options, CancellationToken.None);
@@ -249,6 +274,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_pdfWriter, pdfOutputPath, output, null, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertXmlToWordAsync(string, string, WordConversionOptions, CancellationToken)"/>
     public Task ConvertXmlToWordAsync(string xmlFilePath, string wordOutputPath,
         WordConversionOptions? options = null) =>
         ConvertXmlToWordAsync(xmlFilePath, wordOutputPath, options, CancellationToken.None);
@@ -271,6 +297,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_wordWriter, wordOutputPath, output, null, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertXmlToYamlAsync(string, string, YamlConversionOptions, CancellationToken)"/>
     public Task ConvertXmlToYamlAsync(string xmlFilePath, string yamlOutputPath,
         YamlConversionOptions? options = null) =>
         ConvertXmlToYamlAsync(xmlFilePath, yamlOutputPath, options, CancellationToken.None);
@@ -293,6 +320,7 @@ public class FileConverter
             (output, ct) => WriteAsync(_yamlWriter, yamlOutputPath, output, null, ct),
             cancellationToken);
 
+    /// <inheritdoc cref="ConvertStreamAsync(Stream, ConversionOptions, CancellationToken)"/>
     public Task<Stream> ConvertStreamAsync(Stream input, ConversionOptions options) =>
         ConvertStreamAsync(input, options, CancellationToken.None);
 
@@ -319,6 +347,7 @@ public class FileConverter
         }
     }
 
+    /// <inheritdoc cref="ConvertStreamToBytesAsync(Stream, ConversionOptions, CancellationToken)"/>
     public Task<byte[]> ConvertStreamToBytesAsync(Stream input, ConversionOptions options) =>
         ConvertStreamToBytesAsync(input, options, CancellationToken.None);
 
@@ -345,6 +374,7 @@ public class FileConverter
         }
     }
 
+    /// <inheritdoc cref="ConvertStreamToStringAsync(Stream, ConversionOptions, CancellationToken)"/>
     public Task<string> ConvertStreamToStringAsync(Stream input, ConversionOptions options) =>
         ConvertStreamToStringAsync(input, options, CancellationToken.None);
 
@@ -371,33 +401,83 @@ public class FileConverter
         }
     }
 
+    /// <summary>Converts CSV data to JSON in memory.</summary>
+    /// <param name="data">The CSV data; it needs at least one header.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The JSON text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public string ConvertCsvToJson(CsvData data, JsonConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertCsvToJson(data, options));
 
+    /// <summary>Converts CSV data to PDF in memory.</summary>
+    /// <param name="data">The CSV data; it needs at least one header.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The PDF document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public byte[] ConvertCsvToPdf(CsvData data, PdfConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertCsvToPdf(data, options));
 
+    /// <summary>Converts CSV data to Word (.docx) in memory.</summary>
+    /// <param name="data">The CSV data; it needs at least one header.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The .docx document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public byte[] ConvertCsvToWord(CsvData data, WordConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertCsvToWord(data, options));
 
+    /// <summary>Converts CSV data to XML in memory.</summary>
+    /// <param name="data">The CSV data; it needs at least one header.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The XML text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public string ConvertCsvToXml(CsvData data, XmlConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertCsvToXml(data, options));
 
+    /// <summary>Converts CSV data to YAML in memory.</summary>
+    /// <param name="data">The CSV data; it needs at least one header.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The YAML text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public string ConvertCsvToYaml(CsvData data, YamlConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertCsvToYaml(data, options));
 
+    /// <summary>Converts XML data to CSV in memory.</summary>
+    /// <param name="data">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The CSV text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public string ConvertXmlToCsv(XmlData data, CsvConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertXmlToCsv(data, options));
 
+    /// <summary>Converts XML data to JSON in memory.</summary>
+    /// <param name="data">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The JSON text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public string ConvertXmlToJson(XmlData data, JsonConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertXmlToJson(data, options));
 
+    /// <summary>Converts XML data to PDF in memory.</summary>
+    /// <param name="data">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The PDF document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public byte[] ConvertXmlToPdf(XmlData data, PdfConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertXmlToPdf(data, options));
 
+    /// <summary>Converts XML data to Word (.docx) in memory.</summary>
+    /// <param name="data">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The .docx document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public byte[] ConvertXmlToWord(XmlData data, WordConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertXmlToWord(data, options));
 
+    /// <summary>Converts XML data to YAML in memory.</summary>
+    /// <param name="data">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">Conversion options, or <see langword="null"/> for the defaults.</param>
+    /// <returns>The YAML text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="data"/> is invalid or an option value is not recognized.</exception>
     public string ConvertXmlToYaml(XmlData data, YamlConversionOptions? options = null) =>
         Notifying(() => _inMemoryConverter.ConvertXmlToYaml(data, options));
 

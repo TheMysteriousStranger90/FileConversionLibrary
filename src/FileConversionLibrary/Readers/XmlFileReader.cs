@@ -8,15 +8,21 @@ using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Readers;
 
+/// <summary>
+/// Reads a XML file into <see cref="Models.XmlData"/>. DTDs are rejected (XXE protection); malformed XML without a DTD is recovered when possible. Most callers should use <see cref="FileConverter"/>; this class is planned to become internal in 2.0.
+/// </summary>
 public class XmlFileReader : IFileReader<XmlData>, ICancellableFileReader<XmlData>
 {
     private readonly IExceptionHandler? _exceptionHandler;
 
+    /// <summary>Creates the reader.</summary>
+    /// <param name="exceptionHandler">Notified when reading fails, or <see langword="null"/>.</param>
     public XmlFileReader(IExceptionHandler? exceptionHandler = null)
     {
         _exceptionHandler = exceptionHandler;
     }
 
+    /// <inheritdoc/>
     public Task<XmlData> ReadAsync(string filePath, object? options = null) =>
         ReadFileAsync(filePath, options, CancellationToken.None);
 

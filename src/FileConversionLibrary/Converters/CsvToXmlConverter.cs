@@ -7,10 +7,15 @@ using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts CSV data to XML. Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class CsvToXmlConverter : IConverter<CsvData, string>
 {
     private readonly TimeProvider _timeProvider;
 
+    /// <summary>Creates a converter that stamps "generated" times with the system clock (UTC).</summary>
     public CsvToXmlConverter()
         : this(TimeProvider.System)
     {
@@ -21,11 +26,16 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         _timeProvider = timeProvider;
     }
 
+    /// <summary>Layout of each CSV row in the XML output (the "format" option).</summary>
     public enum XmlOutputFormat
     {
+        /// <summary>One child element per column.</summary>
         Elements,
+        /// <summary>One attribute per column on the row element.</summary>
         Attributes,
+        /// <summary>Attributes for short values, child elements for long or multi-line values.</summary>
         Mixed,
+        /// <summary>Values nested by column instead of by row.</summary>
         Hierarchical
     }
 
@@ -38,6 +48,14 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         SnakeCase
     }
 
+    /// <summary>Converts <paramref name="input"/> to XML.</summary>
+    /// <param name="input">The CSV data; it needs at least one header.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.XmlConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The XML text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public string Convert(CsvData input, object? options = null)
     {
         if (input?.Headers == null || input.Rows == null)

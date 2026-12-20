@@ -8,10 +8,15 @@ using FileConversionLibrary.Models;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts CSV data to Word (.docx). Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class CsvToWordConverter : IConverter<CsvData, byte[]>
 {
     private readonly TimeProvider _timeProvider;
 
+    /// <summary>Creates a converter that stamps "generated" times with the system clock (UTC).</summary>
     public CsvToWordConverter()
         : this(TimeProvider.System)
     {
@@ -22,6 +27,14 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         _timeProvider = timeProvider;
     }
 
+    /// <summary>Converts <paramref name="input"/> to Word (.docx).</summary>
+    /// <param name="input">The CSV data; it needs at least one header.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.WordConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The .docx document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public byte[] Convert(CsvData input, object? options = null)
     {
         if (input?.Headers == null || input.Rows == null)

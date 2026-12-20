@@ -7,6 +7,9 @@ using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Readers;
 
+/// <summary>
+/// Reads a CSV file into <see cref="Models.CsvData"/>; the delimiter (",", ";", tab or "|") is detected from the first lines. Most callers should use <see cref="FileConverter"/>; this class is planned to become internal in 2.0.
+/// </summary>
 public class CsvFileReader : IFileReader<CsvData>, ICancellableFileReader<CsvData>
 {
     private const int DelimiterSampleLines = 5;
@@ -15,11 +18,14 @@ public class CsvFileReader : IFileReader<CsvData>, ICancellableFileReader<CsvDat
 
     private readonly IExceptionHandler? _exceptionHandler;
 
+    /// <summary>Creates the reader.</summary>
+    /// <param name="exceptionHandler">Notified when reading fails, or <see langword="null"/>.</param>
     public CsvFileReader(IExceptionHandler? exceptionHandler = null)
     {
         _exceptionHandler = exceptionHandler;
     }
 
+    /// <inheritdoc/>
     public Task<CsvData> ReadAsync(string filePath, object? options = null) =>
         ReadFileAsync(filePath, options, CancellationToken.None);
 

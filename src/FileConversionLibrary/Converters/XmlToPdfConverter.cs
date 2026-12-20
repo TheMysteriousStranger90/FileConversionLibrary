@@ -8,10 +8,15 @@ using iTextSharp.text.pdf;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts XML data to PDF. Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class XmlToPdfConverter : IConverter<XmlData, byte[]>
 {
     private readonly TimeProvider _timeProvider;
 
+    /// <summary>Creates a converter that stamps "generated" times with the system clock (UTC).</summary>
     public XmlToPdfConverter()
         : this(TimeProvider.System)
     {
@@ -22,6 +27,14 @@ public class XmlToPdfConverter : IConverter<XmlData, byte[]>
         _timeProvider = timeProvider;
     }
 
+    /// <summary>Converts <paramref name="input"/> to PDF.</summary>
+    /// <param name="input">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.PdfConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The PDF document bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public byte[] Convert(XmlData input, object? options = null)
     {
         if (input?.Document == null)

@@ -6,23 +6,34 @@ using FileConversionLibrary.Readers;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts CSV or XML streams, picking the conversion from <see cref="Models.Options.ConversionOptions.SourceFormat"/>
+/// and <see cref="Models.Options.ConversionOptions.TargetFormat"/>. Most callers should use
+/// <see cref="FileConverter"/>; this class is planned to become internal in 2.0.
+/// </summary>
 public class StreamConverter : IStreamConverter
 {
     private readonly IInMemoryConverter _inMemoryConverter;
     private readonly IExceptionHandler? _exceptionHandler;
 
+    /// <summary>Creates a stream converter.</summary>
+    /// <param name="inMemoryConverter">Performs the conversion once the stream is parsed.</param>
+    /// <param name="exceptionHandler">Notified when a conversion fails, or <see langword="null"/>.</param>
     public StreamConverter(IInMemoryConverter inMemoryConverter, IExceptionHandler? exceptionHandler = null)
     {
         _inMemoryConverter = inMemoryConverter;
         _exceptionHandler = exceptionHandler;
     }
 
+    /// <inheritdoc/>
     public Task<Stream> ConvertAsync(Stream input, ConversionOptions options) =>
         ConvertAsync(input, options, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<byte[]> ConvertToBytesAsync(Stream input, ConversionOptions options) =>
         ConvertToBytesAsync(input, options, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<string> ConvertToStringAsync(Stream input, ConversionOptions options) =>
         ConvertToStringAsync(input, options, CancellationToken.None);
 

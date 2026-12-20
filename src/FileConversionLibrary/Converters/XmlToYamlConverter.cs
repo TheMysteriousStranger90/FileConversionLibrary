@@ -9,6 +9,10 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts XML data to YAML. Most callers should use <see cref="FileConverter"/>; this class is planned to
+/// become internal in 2.0.
+/// </summary>
 public class XmlToYamlConverter : IConverter<XmlData, string>
 {
     private const int MinIndent = 2;
@@ -23,6 +27,14 @@ public class XmlToYamlConverter : IConverter<XmlData, string>
         LowerCase
     }
 
+    /// <summary>Converts <paramref name="input"/> to YAML.</summary>
+    /// <param name="input">The XML data: the <see cref="Models.XmlData.Document"/> and, for table output, the parsed headers and rows.</param>
+    /// <param name="options">
+    /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+    /// <see cref="Models.Options.YamlConversionOptions"/>; <see langword="null"/> uses the defaults.
+    /// </param>
+    /// <returns>The YAML text.</returns>
+    /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
     public string Convert(XmlData input, object? options = null)
     {
         if (input?.Document?.Root == null)

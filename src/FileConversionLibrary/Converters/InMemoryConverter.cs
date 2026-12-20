@@ -7,17 +7,25 @@ using FileConversionLibrary.Models.Options;
 
 namespace FileConversionLibrary.Converters;
 
+/// <summary>
+/// Converts <see cref="Models.CsvData"/> and <see cref="Models.XmlData"/> in memory using the typed options classes.
+/// Most callers should use <see cref="FileConverter"/>; this class is planned to become internal in 2.0.
+/// </summary>
 public class InMemoryConverter : IInMemoryConverter
 {
     private readonly ConverterFactory _converterFactory;
     private readonly IExceptionHandler? _exceptionHandler;
 
+    /// <summary>Creates an in-memory converter.</summary>
+    /// <param name="converterFactory">Supplies the format converters.</param>
+    /// <param name="exceptionHandler">Notified when a conversion fails, or <see langword="null"/>.</param>
     public InMemoryConverter(ConverterFactory converterFactory, IExceptionHandler? exceptionHandler = null)
     {
         _converterFactory = converterFactory;
         _exceptionHandler = exceptionHandler;
     }
 
+    /// <inheritdoc/>
     public string ConvertCsvToJson(CsvData data, JsonConversionOptions? options = null)
     {
         try
@@ -33,6 +41,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public byte[] ConvertCsvToPdf(CsvData data, PdfConversionOptions? options = null)
     {
         try
@@ -48,6 +57,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public byte[] ConvertCsvToWord(CsvData data, WordConversionOptions? options = null)
     {
         try
@@ -63,6 +73,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public string ConvertCsvToXml(CsvData data, XmlConversionOptions? options = null)
     {
         try
@@ -78,6 +89,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public string ConvertCsvToYaml(CsvData data, YamlConversionOptions? options = null)
     {
         try
@@ -93,6 +105,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public string ConvertXmlToCsv(XmlData data, CsvConversionOptions? options = null)
     {
         try
@@ -108,6 +121,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public string ConvertXmlToJson(XmlData data, JsonConversionOptions? options = null)
     {
         try
@@ -123,6 +137,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public byte[] ConvertXmlToPdf(XmlData data, PdfConversionOptions? options = null)
     {
         try
@@ -138,6 +153,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public byte[] ConvertXmlToWord(XmlData data, WordConversionOptions? options = null)
     {
         try
@@ -153,6 +169,7 @@ public class InMemoryConverter : IInMemoryConverter
         }
     }
 
+    /// <inheritdoc/>
     public string ConvertXmlToYaml(XmlData data, YamlConversionOptions? options = null)
     {
         try

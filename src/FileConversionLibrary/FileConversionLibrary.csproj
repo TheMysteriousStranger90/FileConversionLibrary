@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <PackageId>FileConversionLibrary</PackageId>
+    <!-- Ships FileConversionLibrary.xml for IntelliSense; CS1591 is not suppressed, so every public member needs docs -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Version>1.9.0</Version>
     <Title>FileConversionLibrary</Title>
     <Authors>Bohdan Harabadzhyu</Authors>

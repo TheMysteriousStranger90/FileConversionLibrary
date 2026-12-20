@@ -5,8 +5,20 @@ using Newtonsoft.Json;
 
 namespace FileConversionLibrary.Converters
 {
+    /// <summary>
+    /// Converts CSV data to JSON. Most callers should use <see cref="FileConverter"/>; this class is planned to
+    /// become internal in 2.0.
+    /// </summary>
     public class CsvToJsonConverter : IConverter<CsvData, string>
     {
+        /// <summary>Converts <paramref name="input"/> to JSON.</summary>
+        /// <param name="input">The CSV data; it needs at least one header.</param>
+        /// <param name="options">
+        /// Option bag keyed by camelCase names, as <see cref="Converters.InMemoryConverter"/> builds it from
+        /// <see cref="Models.Options.JsonConversionOptions"/>; <see langword="null"/> uses the defaults.
+        /// </param>
+        /// <returns>The JSON text.</returns>
+        /// <exception cref="ArgumentException"><paramref name="input"/> is invalid or an option value is not recognized.</exception>
         public string Convert(CsvData input, object? options = null)
         {
             if (input?.Headers == null || input.Rows == null)
