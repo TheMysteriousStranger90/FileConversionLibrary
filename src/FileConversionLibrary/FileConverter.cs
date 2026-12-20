@@ -28,9 +28,15 @@ public class FileConverter
     // Since 1.9 the default instance reports errors only through exceptions; a library must not write to the
     // caller's console. Pass a ConsoleExceptionHandler to the other constructor to get the 1.8 output back.
     public FileConverter()
+        : this(exceptionHandler: null)
+    {
+    }
+
+    // The library's own readers and writers with an optional handler; used by AddFileConverter().
+    internal FileConverter(IExceptionHandler? exceptionHandler)
         : this(new CsvFileReader(), new JsonFileWriter(), new XmlFileWriter(), new YamlFileWriter(),
             new PdfFileWriter(), new WordFileWriter(), new XmlFileReader(), new CsvFileWriter(),
-            new ConverterFactory(), exceptionHandler: null)
+            new ConverterFactory(), exceptionHandler)
     {
     }
 
@@ -63,6 +69,8 @@ public class FileConverter
 
     /// <summary>Returns a shared instance; safe to call from several threads at once.</summary>
     /// <returns>The same <see cref="FileConverter"/> on every call.</returns>
+    [Obsolete("Register FileConverter with services.AddFileConverter() and inject it, or create one with " +
+              "new FileConverter(). GetInstance() will be removed in 2.0.")]
     public static FileConverter GetInstance() => SharedInstance.Value;
 
     public Task ConvertCsvToJsonAsync(string csvFilePath, string jsonOutputPath,

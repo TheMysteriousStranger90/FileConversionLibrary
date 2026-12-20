@@ -9,6 +9,8 @@
     <PackageVersion Include="CsvHelper" Version="33.1.0"/>
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1"/>
     <PackageVersion Include="iTextSharp" Version="5.5.13.7"/>
+    <!-- Pinned to the 10.x band that matches net10.0 (11.x requires net11.0) -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16"/>
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4"/>
     <PackageVersion Include="YamlDotNet" Version="18.1.1"/>
   </ItemGroup>
@@ -16,6 +18,7 @@
   <!-- Test packages -->
   <ItemGroup>
     <PackageVersion Include="xunit.v3" Version="4.0.4"/>
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16"/>
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3"/>
     <PackageVersion Include="coverlet.MTP" Version="10.1.1"/>
   </ItemGroup>

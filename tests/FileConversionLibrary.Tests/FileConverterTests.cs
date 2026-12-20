@@ -193,7 +193,9 @@ public sealed class FileConverterTests : IDisposable
     {
         var instances = new ConcurrentBag<FileConverter>();
 
+#pragma warning disable CS0618 // GetInstance() is obsolete but stays public API until 2.0 and must stay thread-safe
         Parallel.For(0, 64, _ => instances.Add(FileConverter.GetInstance()));
+#pragma warning restore CS0618
 
         Assert.Single(instances.Distinct());
     }

@@ -64,7 +64,7 @@ public sealed class LegacyOverloadsTests : IDisposable
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes("a,b\n1,2\n"));
 
-        using var output = await FileConverter.GetInstance().ConvertStreamAsync(input,
+        using var output = await new FileConverter().ConvertStreamAsync(input,
             new JsonConversionOptions { SourceFormat = "csv", TargetFormat = "json" });
 
         Assert.True(output.Length > 0);
@@ -75,7 +75,7 @@ public sealed class LegacyOverloadsTests : IDisposable
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes("a,b\n1,2\n"));
 
-        var bytes = await FileConverter.GetInstance().ConvertStreamToBytesAsync(input,
+        var bytes = await new FileConverter().ConvertStreamToBytesAsync(input,
             new PdfConversionOptions { SourceFormat = "csv", TargetFormat = "pdf" });
 
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(bytes, 0, 5));
@@ -86,7 +86,7 @@ public sealed class LegacyOverloadsTests : IDisposable
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes("a,b\n1,2\n"));
 
-        var yaml = await FileConverter.GetInstance().ConvertStreamToStringAsync(input,
+        var yaml = await new FileConverter().ConvertStreamToStringAsync(input,
             new YamlConversionOptions { SourceFormat = "csv", TargetFormat = "yaml" });
 
         Assert.Contains("a: 1", yaml);

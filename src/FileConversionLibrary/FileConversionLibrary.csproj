@@ -58,6 +58,7 @@
     <PackageReference Include="CsvHelper"/>
     <PackageReference Include="DocumentFormat.OpenXml"/>
     <PackageReference Include="iTextSharp"/>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions"/>
     <PackageReference Include="Newtonsoft.Json"/>
     <PackageReference Include="YamlDotNet"/>
   </ItemGroup>
