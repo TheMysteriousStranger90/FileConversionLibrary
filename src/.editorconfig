@@ -1,0 +1,5 @@
+# Library-only rules (tests and samples are relaxed in Directory.Build.props)
+
+[*.cs]
+# CA2007: a library must not capture the caller's synchronization context
+dotnet_diagnostic.CA2007.severity = warning

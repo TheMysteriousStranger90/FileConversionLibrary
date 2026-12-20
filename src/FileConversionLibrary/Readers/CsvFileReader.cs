@@ -9,6 +9,10 @@ namespace FileConversionLibrary.Readers;
 
 public class CsvFileReader : IFileReader<CsvData>
 {
+    private const int DelimiterSampleLines = 5;
+
+    private static readonly char[] CandidateDelimiters = [',', ';', '\t', '|'];
+
     private readonly IExceptionHandler? _exceptionHandler;
 
     public CsvFileReader(IExceptionHandler? exceptionHandler = null)
@@ -32,10 +36,11 @@ public class CsvFileReader : IFileReader<CsvData>
             }
             else
             {
-                delimiter = await AutoDetectDelimiterAsync(filePath);
+                using var sampleReader = OpenFile(filePath);
+                delimiter = await DetectDelimiterAsync(sampleReader).ConfigureAwait(false);
             }
 
-            return await ReadInternalAsync(filePath, delimiter);
+            return await ReadCoreAsync(() => OpenFile(filePath), delimiter).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -44,42 +49,71 @@ public class CsvFileReader : IFileReader<CsvData>
         }
     }
 
-    private static async Task<char> AutoDetectDelimiterAsync(string filePath)
+    /// <summary>Parses CSV text that is already in memory (used by the stream API).</summary>
+    internal async Task<CsvData> ReadFromTextAsync(string content, CancellationToken cancellationToken = default)
     {
-        var firstLines = (await File.ReadAllLinesAsync(filePath)).Take(5).ToList();
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            using var sampleReader = new StringReader(content);
+            var delimiter = await DetectDelimiterAsync(sampleReader).ConfigureAwait(false);
+
+            return await ReadCoreAsync(() => new StringReader(content), delimiter, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _exceptionHandler?.Handle(ex);
+            throw;
+        }
+    }
+
+    private static StreamReader OpenFile(string filePath) =>
+        new(filePath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+
+    private static async Task<char> DetectDelimiterAsync(TextReader reader)
+    {
+        var firstLines = new List<string>(DelimiterSampleLines);
+        while (firstLines.Count < DelimiterSampleLines &&
+               await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+        {
+            firstLines.Add(line);
+        }
+
         if (firstLines.Count == 0)
+        {
             throw new InvalidDataException("Empty CSV file");
-
-        var possibleDelimiters = new[] { ',', ';', '\t', '|' };
-
-        var delimiterCounts = possibleDelimiters.ToDictionary(
-            d => d,
-            d => firstLines.Select(line => line.Count(c => c == d)).ToList());
+        }
 
         char detectedDelimiter = ',';
         int bestConsistency = -1;
 
-        foreach (var kvp in delimiterCounts)
+        foreach (var candidate in CandidateDelimiters)
         {
-            if (kvp.Value.Sum() == 0) continue;
+            var counts = firstLines.Select(line => line.Count(c => c == candidate)).ToList();
+            if (counts.Sum() == 0)
+            {
+                continue;
+            }
 
-            var consistentCount = kvp.Value.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Count();
-
+            var consistentCount = counts.GroupBy(x => x).Max(g => g.Count());
             if (consistentCount > bestConsistency)
             {
                 bestConsistency = consistentCount;
-                detectedDelimiter = kvp.Key;
+                detectedDelimiter = candidate;
             }
         }
 
         return detectedDelimiter;
     }
 
-    private async Task<CsvData> ReadInternalAsync(string filePath, char delimiter)
+    private async Task<CsvData> ReadCoreAsync(Func<TextReader> openReader, char delimiter,
+        CancellationToken cancellationToken = default)
     {
         try
         {
-            using var reader = new StreamReader(filePath, Encoding.UTF8);
+            using var reader = openReader();
             using var csv = new CsvHelper.CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
             {
                 Delimiter = delimiter.ToString(),
@@ -87,12 +121,12 @@ public class CsvFileReader : IFileReader<CsvData>
                 Escape = '"',
                 Quote = '"',
                 IgnoreBlankLines = true,
-                TrimOptions = CsvHelper.Configuration.TrimOptions.Trim
+                TrimOptions = TrimOptions.Trim
             });
 
             var records = new List<string[]>();
 
-            await csv.ReadAsync();
+            await csv.ReadAsync().ConfigureAwait(false);
             csv.ReadHeader();
             var headers = csv.Context.Reader?.HeaderRecord?.Select(h => h.Trim()).ToArray();
 
@@ -101,8 +135,10 @@ public class CsvFileReader : IFileReader<CsvData>
                 throw new InvalidDataException("Failed to read CSV headers.");
             }
 
-            while (await csv.ReadAsync())
+            while (await csv.ReadAsync().ConfigureAwait(false))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var row = new string[headers.Length];
                 for (var i = 0; i < headers.Length; i++)
                 {
@@ -116,48 +152,40 @@ public class CsvFileReader : IFileReader<CsvData>
         }
         catch (CsvHelper.MissingFieldException)
         {
-            return ReadWithCustomParser(filePath, delimiter);
-        }
-        catch (Exception ex)
-        {
-            _exceptionHandler?.Handle(ex);
-            throw;
+            using var reader = openReader();
+            var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            return ReadWithCustomParser(content, delimiter);
         }
     }
 
-    private CsvData ReadWithCustomParser(string filePath, char delimiter)
+    private CsvData ReadWithCustomParser(string contents, char delimiter)
     {
-        try
+        var headers = new List<string>();
+        var rows = new List<string[]>();
+
+        var lines = contents.Split('\n');
+        if (lines.Length == 0)
         {
-            var contents = File.ReadAllText(filePath);
-            var headers = new List<string>();
-            var rows = new List<string[]>();
+            throw new InvalidDataException("Empty CSV file");
+        }
 
-            var lines = contents.Split('\n');
-            if (lines.Length == 0)
-                throw new InvalidDataException("Empty CSV file");
+        var headerLine = lines[0].TrimEnd('\r');
+        headers.AddRange(ParseCsvLine(headerLine, delimiter));
 
-            var headerLine = lines[0].TrimEnd('\r');
-            headers.AddRange(ParseCsvLine(headerLine, delimiter));
-
-            for (int i = 1; i < lines.Length; i++)
+        for (int i = 1; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimEnd('\r');
+            if (string.IsNullOrWhiteSpace(line))
             {
-                var line = lines[i].TrimEnd('\r');
-                if (string.IsNullOrWhiteSpace(line))
-                    continue;
-
-                var fields = ParseCsvLine(line, delimiter);
-                rows.Add(fields.ToArray());
+                continue;
             }
 
-            _exceptionHandler?.Handle(new InvalidOperationException($"Used custom CSV parser for {filePath}"));
-            return new CsvData { Headers = headers.ToArray(), Rows = rows };
+            var fields = ParseCsvLine(line, delimiter);
+            rows.Add(fields.ToArray());
         }
-        catch (Exception ex)
-        {
-            _exceptionHandler?.Handle(ex);
-            throw;
-        }
+
+        _exceptionHandler?.Handle(new InvalidOperationException("Used custom CSV parser"));
+        return new CsvData { Headers = headers.ToArray(), Rows = rows };
     }
 
     private static List<string> ParseCsvLine(string line, char delimiter)

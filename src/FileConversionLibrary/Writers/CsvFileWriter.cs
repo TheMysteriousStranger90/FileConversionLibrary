@@ -20,7 +20,7 @@ public class CsvFileWriter : IFileWriter<string>
                 filePath = Path.ChangeExtension(filePath, ".csv");
             }
 
-            await File.WriteAllTextAsync(filePath, data);
+            await File.WriteAllTextAsync(filePath, data).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

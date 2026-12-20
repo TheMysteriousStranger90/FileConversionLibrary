@@ -21,7 +21,7 @@ public class WordFileWriter : IFileWriter<byte[]>
                 filePath = Path.ChangeExtension(filePath, ".docx");
             }
 
-            await File.WriteAllBytesAsync(filePath, data);
+            await File.WriteAllBytesAsync(filePath, data).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

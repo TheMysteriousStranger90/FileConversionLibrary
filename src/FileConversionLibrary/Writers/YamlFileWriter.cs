@@ -24,7 +24,7 @@ public class YamlFileWriter : IFileWriter<string>
 
             data = CleanupYamlOutput(data);
 
-            await File.WriteAllTextAsync(filePath, data);
+            await File.WriteAllTextAsync(filePath, data).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

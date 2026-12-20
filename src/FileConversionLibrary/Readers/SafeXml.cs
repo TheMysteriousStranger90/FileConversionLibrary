@@ -26,6 +26,13 @@ internal static class SafeXml
         return await XDocument.LoadAsync(reader, options, cancellationToken).ConfigureAwait(false);
     }
 
+    internal static async Task<XDocument> LoadAsync(Stream stream, LoadOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        using var reader = XmlReader.Create(stream, CreateReaderSettings());
+        return await XDocument.LoadAsync(reader, options, cancellationToken).ConfigureAwait(false);
+    }
+
     internal static XDocument Parse(string xml, LoadOptions options)
     {
         using var stringReader = new StringReader(xml);

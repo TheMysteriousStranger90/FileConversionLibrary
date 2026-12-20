@@ -64,17 +64,24 @@ public class XmlFileWriter : IFileWriter<string>
                     NewLineChars = Environment.NewLine,
                     NewLineHandling = NewLineHandling.Replace,
                     Encoding = Encoding.UTF8,
-                    CheckCharacters = true
+                    CheckCharacters = true,
+                    Async = true
                 };
 
-                using (var writer = XmlWriter.Create(filePath, settings))
+                var stream = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None,
+                    bufferSize: 4096, FileOptions.Asynchronous);
+                await using (stream.ConfigureAwait(false))
                 {
-                    await Task.Run(() => doc.Save(writer));
+                    var writer = XmlWriter.Create(stream, settings);
+                    await using (writer.ConfigureAwait(false))
+                    {
+                        await doc.SaveAsync(writer, CancellationToken.None).ConfigureAwait(false);
+                    }
                 }
             }
             catch (XmlException)
             {
-                await WriteRawXmlAsync(filePath, data, useIndent, indentChars, expandEntities);
+                await WriteRawXmlAsync(filePath, data, useIndent, indentChars, expandEntities).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -92,44 +99,8 @@ public class XmlFileWriter : IFileWriter<string>
             xmlData = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + xmlData;
         }
 
-        await File.WriteAllTextAsync(filePath, xmlData, Encoding.UTF8);
+        await File.WriteAllTextAsync(filePath, xmlData, Encoding.UTF8).ConfigureAwait(false);
 
         _exceptionHandler?.Handle(new InvalidOperationException("Used raw XML writing due to parsing issues"));
-    }
-
-    private static string EscapeXML(string content)
-    {
-        if (string.IsNullOrEmpty(content))
-        {
-            return content;
-        }
-
-        var sb = new StringBuilder();
-        foreach (var ch in content)
-        {
-            switch (ch)
-            {
-                case '\'':
-                    sb.Append("&apos;");
-                    break;
-                case '"':
-                    sb.Append("&quot;");
-                    break;
-                case '<':
-                    sb.Append("&lt;");
-                    break;
-                case '>':
-                    sb.Append("&gt;");
-                    break;
-                case '&':
-                    sb.Append("&amp;");
-                    break;
-                default:
-                    sb.Append(ch);
-                    break;
-            }
-        }
-
-        return sb.ToString();
     }
 }

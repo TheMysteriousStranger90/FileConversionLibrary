@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -39,41 +40,81 @@ public class XmlFileReader : IFileReader<XmlData>
                 ? LoadOptions.PreserveWhitespace
                 : LoadOptions.None;
 
-            XDocument doc = await SafeXml.LoadFileAsync(filePath, loadOptions).ConfigureAwait(false);
-
-            var headers = ExtractHeaders(doc);
-            var rows = ExtractRows(doc, headers);
-
-            var result = new XmlData
+            try
             {
-                Document = doc,
-                Headers = headers,
-                Rows = rows,
-                RootElementName = doc.Root?.Name.LocalName ?? "root",
-                XmlVersion = doc.Declaration?.Version ?? "1.0",
-                Encoding = doc.Declaration?.Encoding ?? "UTF-8"
-            };
-
-            return result;
-        }
-        catch (XmlException ex)
-        {
-            var content = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
-            if (SafeXml.DeclaresDocumentType(content))
-            {
-                _exceptionHandler?.Handle(ex);
-                throw;
+                var doc = await SafeXml.LoadFileAsync(filePath, loadOptions).ConfigureAwait(false);
+                return CreateXmlData(doc);
             }
-
-            _exceptionHandler?.Handle(new InvalidOperationException("Standard XML parser failed, trying manual parsing",
-                ex));
-            return ManualParseXml(content);
+            catch (XmlException ex)
+            {
+                var content = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+                return ParseLeniently(content, ex);
+            }
         }
         catch (Exception ex)
         {
             _exceptionHandler?.Handle(ex);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Reads XML from a seekable stream that is already buffered in memory (used by the stream API).
+    /// The encoding comes from the BOM or the XML declaration, exactly as for files.
+    /// </summary>
+    internal async Task<XmlData> ReadFromStreamAsync(Stream seekableStream, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var start = seekableStream.Position;
+            try
+            {
+                var doc = await SafeXml.LoadAsync(seekableStream, LoadOptions.None, cancellationToken)
+                    .ConfigureAwait(false);
+                return CreateXmlData(doc);
+            }
+            catch (XmlException ex)
+            {
+                seekableStream.Position = start;
+                using var reader = new StreamReader(seekableStream, System.Text.Encoding.UTF8,
+                    detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+                var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+                return ParseLeniently(content, ex);
+            }
+        }
+        catch (Exception ex)
+        {
+            _exceptionHandler?.Handle(ex);
+            throw;
+        }
+    }
+
+    private static XmlData CreateXmlData(XDocument doc)
+    {
+        var headers = ExtractHeaders(doc);
+        var rows = ExtractRows(doc, headers);
+
+        return new XmlData
+        {
+            Document = doc,
+            Headers = headers,
+            Rows = rows,
+            RootElementName = doc.Root?.Name.LocalName ?? "root",
+            XmlVersion = doc.Declaration?.Version ?? "1.0",
+            Encoding = doc.Declaration?.Encoding ?? "UTF-8"
+        };
+    }
+
+    private XmlData ParseLeniently(string content, XmlException parseError)
+    {
+        if (SafeXml.DeclaresDocumentType(content))
+        {
+            ExceptionDispatchInfo.Throw(parseError);
+        }
+
+        _exceptionHandler?.Handle(new InvalidOperationException("Standard XML parser failed, trying manual parsing",
+            parseError));
+        return ManualParseXml(content);
     }
 
     private static string[] ExtractHeaders(XDocument doc)

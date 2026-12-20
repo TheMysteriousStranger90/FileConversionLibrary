@@ -15,7 +15,7 @@ public class PdfFileWriter : IFileWriter<byte[]>
     {
         try
         {
-            await File.WriteAllBytesAsync(filePath, data);
+            await File.WriteAllBytesAsync(filePath, data).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

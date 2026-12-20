@@ -15,7 +15,7 @@ public class JsonFileWriter : IFileWriter<string>
     {
         try
         {
-            await File.WriteAllTextAsync(filePath, data);
+            await File.WriteAllTextAsync(filePath, data).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

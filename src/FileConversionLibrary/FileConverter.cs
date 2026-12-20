@@ -91,11 +91,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var csvData = await _csvReader.ReadAsync(csvFilePath);
+            var csvData = await _csvReader.ReadAsync(csvFilePath).ConfigureAwait(false);
 
             var json = _inMemoryConverter.ConvertCsvToJson(csvData, options);
 
-            await _jsonWriter.WriteAsync(jsonOutputPath, json, options);
+            await _jsonWriter.WriteAsync(jsonOutputPath, json, options).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -120,11 +120,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var csvData = await _csvReader.ReadAsync(csvFilePath);
+            var csvData = await _csvReader.ReadAsync(csvFilePath).ConfigureAwait(false);
 
             var pdfData = _inMemoryConverter.ConvertCsvToPdf(csvData, options);
 
-            await _pdfWriter.WriteAsync(pdfOutputPath, pdfData);
+            await _pdfWriter.WriteAsync(pdfOutputPath, pdfData).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -149,11 +149,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var csvData = await _csvReader.ReadAsync(csvFilePath);
+            var csvData = await _csvReader.ReadAsync(csvFilePath).ConfigureAwait(false);
 
             var wordData = _inMemoryConverter.ConvertCsvToWord(csvData, options);
 
-            await _wordWriter.WriteAsync(wordOutputPath, wordData);
+            await _wordWriter.WriteAsync(wordOutputPath, wordData).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -178,11 +178,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var csvData = await _csvReader.ReadAsync(csvFilePath);
+            var csvData = await _csvReader.ReadAsync(csvFilePath).ConfigureAwait(false);
 
             var xml = _inMemoryConverter.ConvertCsvToXml(csvData, options);
 
-            await _xmlWriter.WriteAsync(xmlOutputPath, xml, options);
+            await _xmlWriter.WriteAsync(xmlOutputPath, xml, options).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -207,11 +207,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var csvData = await _csvReader.ReadAsync(csvFilePath);
+            var csvData = await _csvReader.ReadAsync(csvFilePath).ConfigureAwait(false);
 
             var yaml = _inMemoryConverter.ConvertCsvToYaml(csvData, options);
 
-            await _yamlWriter.WriteAsync(yamlOutputPath, yaml);
+            await _yamlWriter.WriteAsync(yamlOutputPath, yaml).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -236,11 +236,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options);
+            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options).ConfigureAwait(false);
 
             var csv = _inMemoryConverter.ConvertXmlToCsv(xmlData, options);
 
-            await _csvWriter.WriteAsync(csvOutputPath, csv);
+            await _csvWriter.WriteAsync(csvOutputPath, csv).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -265,11 +265,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options);
+            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options).ConfigureAwait(false);
 
             var json = _inMemoryConverter.ConvertXmlToJson(xmlData, options);
 
-            await _jsonWriter.WriteAsync(jsonOutputPath, json, options);
+            await _jsonWriter.WriteAsync(jsonOutputPath, json, options).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -294,11 +294,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options);
+            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options).ConfigureAwait(false);
 
             var pdfData = _inMemoryConverter.ConvertXmlToPdf(xmlData, options);
 
-            await _pdfWriter.WriteAsync(pdfOutputPath, pdfData);
+            await _pdfWriter.WriteAsync(pdfOutputPath, pdfData).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -323,11 +323,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options);
+            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options).ConfigureAwait(false);
 
             var wordData = _inMemoryConverter.ConvertXmlToWord(xmlData, options);
 
-            await _wordWriter.WriteAsync(wordOutputPath, wordData);
+            await _wordWriter.WriteAsync(wordOutputPath, wordData).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -352,11 +352,11 @@ public class FileConverter
                 Directory.CreateDirectory(outputDirectory);
             }
 
-            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options);
+            var xmlData = await _xmlReader.ReadAsync(xmlFilePath, options).ConfigureAwait(false);
 
             var yaml = _inMemoryConverter.ConvertXmlToYaml(xmlData, options);
 
-            await _yamlWriter.WriteAsync(yamlOutputPath, yaml);
+            await _yamlWriter.WriteAsync(yamlOutputPath, yaml).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -367,17 +367,17 @@ public class FileConverter
 
     public async Task<Stream> ConvertStreamAsync(Stream input, ConversionOptions options)
     {
-        return await _streamConverter.ConvertAsync(input, options);
+        return await _streamConverter.ConvertAsync(input, options).ConfigureAwait(false);
     }
 
     public async Task<byte[]> ConvertStreamToBytesAsync(Stream input, ConversionOptions options)
     {
-        return await _streamConverter.ConvertToBytesAsync(input, options);
+        return await _streamConverter.ConvertToBytesAsync(input, options).ConfigureAwait(false);
     }
 
     public async Task<string> ConvertStreamToStringAsync(Stream input, ConversionOptions options)
     {
-        return await _streamConverter.ConvertToStringAsync(input, options);
+        return await _streamConverter.ConvertToStringAsync(input, options).ConfigureAwait(false);
     }
 
     public string ConvertCsvToJson(CsvData data, JsonConversionOptions? options = null)
