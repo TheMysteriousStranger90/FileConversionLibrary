@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 
@@ -312,7 +313,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
                 }
                 else
                 {
-                    fieldElement.SetValue(processedValue?.ToString() ?? string.Empty);
+                    fieldElement.SetValue(ValueParser.Format(processedValue));
                 }
 
                 if (convertDataTypes && processedValue != null)
@@ -393,7 +394,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
                 var processedValue = ProcessFieldValue(value, convertDataTypes);
                 rowElement.SetAttributeValue(
                     SanitizeXmlElementName(header, validateXmlNames, namingConvention),
-                    EscapeXmlAttributeValue(processedValue?.ToString() ?? string.Empty)
+                    EscapeXmlAttributeValue(ValueParser.Format(processedValue))
                 );
             }
         }
@@ -424,7 +425,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
                 }
                 else
                 {
-                    fieldElement.SetValue(processedValue?.ToString() ?? string.Empty);
+                    fieldElement.SetValue(ValueParser.Format(processedValue));
                 }
 
                 if (convertDataTypes && processedValue != null)
@@ -502,22 +503,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         if (!convertDataTypes || string.IsNullOrEmpty(value))
             return value;
 
-        if (int.TryParse(value, out var intValue))
-            return intValue;
-
-        if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var doubleValue))
-            return doubleValue;
-
-        if (decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var decimalValue))
-            return decimalValue;
-
-        if (DateTime.TryParse(value, out var dateValue))
-            return dateValue;
-
-        if (bool.TryParse(value, out var boolValue))
-            return boolValue;
-
-        return value;
+        return ValueParser.Parse(value);
     }
 
     private static string GetDataType(object value)
@@ -525,6 +511,7 @@ public class CsvToXmlConverter : IConverter<CsvData, string>
         return value switch
         {
             int => "int",
+            long => "long",
             double => "double",
             decimal => "decimal",
             DateTime => "datetime",

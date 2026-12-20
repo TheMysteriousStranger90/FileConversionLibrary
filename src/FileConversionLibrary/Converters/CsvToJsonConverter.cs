@@ -1,4 +1,4 @@
-using System.Globalization;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 using Newtonsoft.Json;
@@ -228,46 +228,12 @@ namespace FileConversionLibrary.Converters
             if (!convertValues)
                 return value;
 
-            if (!string.IsNullOrEmpty(dateFormat))
-            {
-                if (DateTime.TryParseExact(value, dateFormat, CultureInfo.InvariantCulture,
-                        DateTimeStyles.None, out var dateValue))
-                {
-                    return dateValue;
-                }
-            }
-            else if (DateTime.TryParse(value, out var genericDateValue))
-            {
-                return genericDateValue;
-            }
-
-            if (int.TryParse(value, out var intValue))
-            {
-                return intValue;
-            }
-
-            if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var doubleValue))
-            {
-                return doubleValue;
-            }
-
-            if (decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var decimalValue))
-            {
-                return decimalValue;
-            }
-
-            if (bool.TryParse(value, out var boolValue))
-            {
-                return boolValue;
-            }
-
-            if (value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
-                value.Equals("NULL", StringComparison.Ordinal))
+            if (value.Equals("null", StringComparison.OrdinalIgnoreCase))
             {
                 return null!;
             }
 
-            return value;
+            return ValueParser.Parse(value, dateFormat);
         }
 
         private static void CreateNestedObject(Dictionary<string, object> target, string key, object value,

@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 using Newtonsoft.Json;
@@ -192,19 +193,14 @@ public class XmlToJsonConverter : IConverter<XmlData, string>
                 {
                     string? strValue = jValue.Value<string>();
 
-                    if (int.TryParse(strValue, out int intValue))
+                    property.Value = ValueParser.Parse(strValue ?? string.Empty, parseDates: false) switch
                     {
-                        property.Value = intValue;
-                    }
-                    else if (double.TryParse(strValue, System.Globalization.NumberStyles.Any,
-                                 System.Globalization.CultureInfo.InvariantCulture, out double doubleValue))
-                    {
-                        property.Value = doubleValue;
-                    }
-                    else if (bool.TryParse(strValue, out bool boolValue))
-                    {
-                        property.Value = boolValue;
-                    }
+                        int intValue => intValue,
+                        long longValue => longValue,
+                        double doubleValue => doubleValue,
+                        bool boolValue => boolValue,
+                        _ => property.Value
+                    };
                 }
                 else
                 {

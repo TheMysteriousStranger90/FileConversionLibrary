@@ -1,6 +1,7 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 
@@ -8,6 +9,18 @@ namespace FileConversionLibrary.Converters;
 
 public class CsvToWordConverter : IConverter<CsvData, byte[]>
 {
+    private readonly TimeProvider _timeProvider;
+
+    public CsvToWordConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal CsvToWordConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
     public byte[] Convert(CsvData input, object? options = null)
     {
         if (input?.Headers == null || input.Rows == null)
@@ -144,7 +157,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
 
                 if (includeTimestamp)
                 {
-                    AddTimestamp(body, fontFamily, fontSize);
+                    AddTimestamp(body, fontFamily, fontSize, GeneratedTimestamp.ForDocument(_timeProvider));
                 }
 
                 if (useTable)
@@ -224,11 +237,11 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         body.AppendChild(titleParagraph);
     }
 
-    private static void AddTimestamp(Body body, string fontFamily, int fontSize)
+    private static void AddTimestamp(Body body, string fontFamily, int fontSize, string timestamp)
     {
         var timestampParagraph = new Paragraph();
         var timestampRun = new Run();
-        var timestampText = new Text($"Generated on: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        var timestampText = new Text(timestamp);
 
         var timestampRunProperties = new RunProperties(
             new FontSize { Val = (fontSize * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },
@@ -553,7 +566,7 @@ public class CsvToWordConverter : IConverter<CsvData, byte[]>
         {
             var statsParagraph = new Paragraph();
             var statsRun = new Run();
-            var statsText = new Text($"\nStatistics:\nTotal rows: {input.Rows.Count}\nTotal columns: {input.Headers.Length}\nGenerated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+            var statsText = new Text($"\nStatistics:\nTotal rows: {input.Rows.Count}\nTotal columns: {input.Headers.Length}\n{GeneratedTimestamp.ForDocument(_timeProvider)}");
 
             var statsRunProperties = new RunProperties(
                 new FontSize { Val = ((fontSize - 1) * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) },

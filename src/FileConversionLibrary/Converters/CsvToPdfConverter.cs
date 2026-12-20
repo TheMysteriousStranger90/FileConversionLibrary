@@ -1,3 +1,4 @@
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 using iTextSharp.text;
@@ -7,6 +8,18 @@ namespace FileConversionLibrary.Converters;
 
 public class CsvToPdfConverter : IConverter<CsvData, byte[]>
 {
+    private readonly TimeProvider _timeProvider;
+
+    public CsvToPdfConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal CsvToPdfConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
     public byte[] Convert(CsvData input, object? options = null)
     {
         if (input?.Headers == null || input.Rows == null)
@@ -135,7 +148,7 @@ public class CsvToPdfConverter : IConverter<CsvData, byte[]>
 
             if (includeTimestamp)
             {
-                var timestampParagraph = new Paragraph($"Generated on: {DateTime.Now:yyyy-MM-dd HH:mm:ss}", cellFont);
+                var timestampParagraph = new Paragraph(GeneratedTimestamp.ForDocument(_timeProvider), cellFont);
                 timestampParagraph.Alignment = Element.ALIGN_CENTER;
                 timestampParagraph.SpacingAfter = 15f;
                 document.Add(timestampParagraph);

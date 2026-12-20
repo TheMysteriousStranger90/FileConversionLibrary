@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 
@@ -7,6 +8,18 @@ namespace FileConversionLibrary.Converters;
 
 public class CsvToYamlConverter : IConverter<CsvData, string>
 {
+    private readonly TimeProvider _timeProvider;
+
+    public CsvToYamlConverter()
+        : this(TimeProvider.System)
+    {
+    }
+
+    internal CsvToYamlConverter(TimeProvider timeProvider)
+    {
+        _timeProvider = timeProvider;
+    }
+
     private enum YamlStyle
     {
         Default,
@@ -197,14 +210,14 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
 
             if (addTimestamp)
             {
-                sb.AppendLine($"{GetIndent(indentSize)}generated: {DateTime.Now:yyyy-MM-ddTHH:mm:ssZ}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}generated: {GeneratedTimestamp.ForData(_timeProvider)}");
             }
 
-            sb.AppendLine($"{GetIndent(indentSize)}source: CSV");
-            sb.AppendLine($"{GetIndent(indentSize)}rows: {input.Rows.Count}");
-            sb.AppendLine($"{GetIndent(indentSize)}columns: {input.Headers.Length}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}source: CSV");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}rows: {input.Rows.Count}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}columns: {input.Headers.Length}");
 
-            sb.AppendLine($"{GetIndent(indentSize)}schema:");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}schema:");
             foreach (var header in input.Headers)
             {
                 var dataType = DetectColumnDataType(input, header);
@@ -214,7 +227,7 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
 
             if (customMetadata != null)
             {
-                sb.AppendLine($"{GetIndent(indentSize)}custom:");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}custom:");
                 foreach (var kvp in customMetadata)
                 {
                     sb.AppendLine(
@@ -251,11 +264,11 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
                     }
                 }
 
-                sb.AppendLine($"{GetIndent(indentSize)}{{{string.Join(", ", flowItems)}}}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}{{{string.Join(", ", flowItems)}}}");
             }
             else
             {
-                sb.AppendLine($"{GetIndent(indentSize)}-");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}-");
 
                 for (int i = 0; i < headers.Length && i < row.Length; i++)
                 {
@@ -272,27 +285,27 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
                     switch (yamlStyle)
                     {
                         case YamlStyle.Literal:
-                            sb.AppendLine($"{GetIndent(indentSize * 2)}{header}: |");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}{header}: |");
                             var literalLines = value?.ToString()?.Split('\n') ?? new[] { string.Empty };
                             foreach (var line in literalLines)
                             {
-                                sb.AppendLine($"{GetIndent(indentSize * 3)}{line}");
+                                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 3)}{line}");
                             }
 
                             break;
 
                         case YamlStyle.Folded:
-                            sb.AppendLine($"{GetIndent(indentSize * 2)}{header}: >");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}{header}: >");
                             var foldedLines = value?.ToString()?.Split('\n') ?? new[] { string.Empty };
                             foreach (var line in foldedLines)
                             {
-                                sb.AppendLine($"{GetIndent(indentSize * 3)}{line}");
+                                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 3)}{line}");
                             }
 
                             break;
 
                         default:
-                            sb.AppendLine($"{GetIndent(indentSize * 2)}{header}: {formattedValue}");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}{header}: {formattedValue}");
                             break;
                     }
                 }
@@ -309,7 +322,7 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         for (int rowIndex = 0; rowIndex < input.Rows.Count; rowIndex++)
         {
             var row = input.Rows[rowIndex];
-            sb.AppendLine($"{GetIndent(indentSize)}record_{rowIndex + 1}:");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}record_{rowIndex + 1}:");
 
             var headers = sortKeys ? input.Headers.OrderBy(h => h).ToArray() : input.Headers;
             var multilineColumns = DetectMultilineColumns(input);
@@ -330,27 +343,27 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
                 switch (yamlStyle)
                 {
                     case YamlStyle.Literal:
-                        sb.AppendLine($"{GetIndent(indentSize * 2)}{header}: |");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}{header}: |");
                         var literalLines = value?.ToString()?.Split('\n') ?? new[] { string.Empty };
                         foreach (var line in literalLines)
                         {
-                            sb.AppendLine($"{GetIndent(indentSize * 3)}{line}");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 3)}{line}");
                         }
 
                         break;
 
                     case YamlStyle.Folded:
-                        sb.AppendLine($"{GetIndent(indentSize * 2)}{header}: >");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}{header}: >");
                         var foldedLines = value?.ToString()?.Split('\n') ?? new[] { string.Empty };
                         foreach (var line in foldedLines)
                         {
-                            sb.AppendLine($"{GetIndent(indentSize * 3)}{line}");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 3)}{line}");
                         }
 
                         break;
 
                     default:
-                        sb.AppendLine($"{GetIndent(indentSize * 2)}{header}: {formattedValue}");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}{header}: {formattedValue}");
                         break;
                 }
             }
@@ -362,7 +375,7 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         string? dateFormat, bool escapeSpecialChars, bool preserveQuotes)
     {
         var rootKey = customRootKey ?? "dataset";
-        sb.AppendLine($"{rootKey}:");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{rootKey}:");
 
         var headers = sortKeys ? input.Headers.OrderBy(h => h).ToArray() : input.Headers;
         var multilineColumns = DetectMultilineColumns(input);
@@ -372,7 +385,7 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
             var headerIndex = Array.IndexOf(input.Headers, header);
             var formattedHeader = FormatYamlKey(header, namingConvention);
 
-            sb.AppendLine($"{GetIndent(indentSize)}{formattedHeader}:");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}{formattedHeader}:");
 
             for (int rowIndex = 0; rowIndex < input.Rows.Count; rowIndex++)
             {
@@ -389,27 +402,27 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
                 switch (yamlStyle)
                 {
                     case YamlStyle.Literal:
-                        sb.AppendLine($"{GetIndent(indentSize * 2)}- |");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}- |");
                         var literalLines = value?.ToString()?.Split('\n') ?? new[] { string.Empty };
                         foreach (var line in literalLines)
                         {
-                            sb.AppendLine($"{GetIndent(indentSize * 3)}{line}");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 3)}{line}");
                         }
 
                         break;
 
                     case YamlStyle.Folded:
-                        sb.AppendLine($"{GetIndent(indentSize * 2)}- >");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}- >");
                         var foldedLines = value?.ToString()?.Split('\n') ?? new[] { string.Empty };
                         foreach (var line in foldedLines)
                         {
-                            sb.AppendLine($"{GetIndent(indentSize * 3)}{line}");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 3)}{line}");
                         }
 
                         break;
 
                     default:
-                        sb.AppendLine($"{GetIndent(indentSize * 2)}- {formattedValue}");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}- {formattedValue}");
                         break;
                 }
             }
@@ -459,15 +472,15 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         foreach (var group in sortedGroups)
         {
             var groupKey = FormatYamlKey(group.Key, namingConvention);
-            sb.AppendLine($"{GetIndent(indentSize)}{groupKey}:");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize)}{groupKey}:");
 
-            var countValue = group.Value.Count.ToString();
-            sb.AppendLine($"{GetIndent(indentSize * 2)}count: {countValue}");
-            sb.AppendLine($"{GetIndent(indentSize * 2)}items:");
+            var countValue = group.Value.Count.ToString(CultureInfo.InvariantCulture);
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}count: {countValue}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 2)}items:");
 
             foreach (var row in group.Value)
             {
-                sb.AppendLine($"{GetIndent(indentSize * 3)}-");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 3)}-");
 
                 for (int i = 0; i < input.Headers.Length && i < row.Length; i++)
                 {
@@ -485,27 +498,27 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
                     switch (yamlStyle)
                     {
                         case YamlStyle.Literal:
-                            sb.AppendLine($"{GetIndent(indentSize * 4)}{header}: |");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 4)}{header}: |");
                             var literalLines = value?.ToString()?.Split('\n') ?? new[] { string.Empty };
                             foreach (var line in literalLines)
                             {
-                                sb.AppendLine($"{GetIndent(indentSize * 5)}{line}");
+                                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 5)}{line}");
                             }
 
                             break;
 
                         case YamlStyle.Folded:
-                            sb.AppendLine($"{GetIndent(indentSize * 4)}{header}: >");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 4)}{header}: >");
                             var foldedLines = value?.ToString()?.Split('\n') ?? new[] { string.Empty };
                             foreach (var line in foldedLines)
                             {
-                                sb.AppendLine($"{GetIndent(indentSize * 5)}{line}");
+                                sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 5)}{line}");
                             }
 
                             break;
 
                         default:
-                            sb.AppendLine($"{GetIndent(indentSize * 4)}{header}: {formattedValue}");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{GetIndent(indentSize * 4)}{header}: {formattedValue}");
                             break;
                     }
                 }
@@ -545,10 +558,10 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
 
         if (sampleValues.Count == 0) return "string";
 
-        if (sampleValues.All(v => int.TryParse(v, out _))) return "integer";
-        if (sampleValues.All(v => double.TryParse(v, out _))) return "number";
+        if (sampleValues.All(ValueParser.IsInteger)) return "integer";
+        if (sampleValues.All(ValueParser.IsNumber)) return "number";
         if (sampleValues.All(v => bool.TryParse(v, out _))) return "boolean";
-        if (sampleValues.All(v => DateTime.TryParse(v, out _))) return "datetime";
+        if (sampleValues.All(v => ValueParser.IsDate(v))) return "datetime";
 
         return "string";
     }
@@ -562,30 +575,9 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         if (!convertDataTypes)
             return escapeSpecialChars ? EscapeYamlString(value) : value;
 
-        if (!string.IsNullOrEmpty(dateFormat))
-        {
-            if (DateTime.TryParseExact(value, dateFormat, CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var specificDateValue))
-            {
-                return specificDateValue;
-            }
-        }
-        else if (DateTime.TryParse(value, out var genericDateValue))
-        {
-            return genericDateValue;
-        }
-
-        if (int.TryParse(value, out var intValue))
-            return intValue;
-
-        if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var doubleValue))
-            return doubleValue;
-
-        if (decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var decimalValue))
-            return decimalValue;
-
-        if (bool.TryParse(value, out var boolValue))
-            return boolValue;
+        var parsed = ValueParser.Parse(value, dateFormat);
+        if (parsed is not string)
+            return parsed;
 
         if (value.Equals("null", StringComparison.OrdinalIgnoreCase) ||
             value.Equals("NULL", StringComparison.Ordinal))
@@ -634,18 +626,8 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
         if (value == null)
             return "null";
 
-        if (value is DateTime dateValue)
-        {
-            return !string.IsNullOrEmpty(dateFormat)
-                ? dateValue.ToString(dateFormat)
-                : dateValue.ToString("yyyy-MM-ddTHH:mm:ssZ");
-        }
-
-        if (value is bool boolValue)
-            return boolValue.ToString().ToLowerInvariant();
-
-        if (value is int || value is double || value is decimal)
-            return value.ToString() ?? "0";
+        if (value is DateTime or bool or int or long or double or decimal)
+            return ValueParser.Format(value, dateFormat);
 
         var stringValue = value.ToString() ?? string.Empty;
 
@@ -709,7 +691,15 @@ public class CsvToYamlConverter : IConverter<CsvData, string>
                value == "on" ||
                value == "off" ||
                char.IsWhiteSpace(value[0]) ||
-               char.IsWhiteSpace(value[^1]);
+               char.IsWhiteSpace(value[^1]) ||
+               IsIntegerKeptAsText(value);
+    }
+
+    // "007" or a 25-digit ID stay text after type inference; unquoted, a YAML reader would turn them into numbers.
+    private static bool IsIntegerKeptAsText(string value)
+    {
+        var digits = value.TrimStart('+', '-');
+        return digits.Length > 0 && digits.All(char.IsAsciiDigit) && !ValueParser.IsInteger(value);
     }
 
     private static string EscapeYamlString(string value)

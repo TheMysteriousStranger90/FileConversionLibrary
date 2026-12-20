@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using FileConversionLibrary.Converters.Internal;
 using FileConversionLibrary.Interfaces;
 using FileConversionLibrary.Models;
 using YamlDotNet.Serialization;
@@ -207,23 +208,10 @@ public class XmlToYamlConverter : IConverter<XmlData, string>
             return value;
         }
 
-        if (!value.StartsWith('$') && !value.StartsWith('\u20ac') && !value.StartsWith('\u00a3'))
+        var parsed = ValueParser.Parse(value, parseDates: false);
+        if (parsed is not string)
         {
-            if (int.TryParse(value, out int intValue))
-            {
-                return intValue;
-            }
-
-            if (double.TryParse(value, System.Globalization.NumberStyles.Any,
-                    System.Globalization.CultureInfo.InvariantCulture, out double doubleValue))
-            {
-                return doubleValue;
-            }
-        }
-
-        if (bool.TryParse(value, out bool boolValue))
-        {
-            return boolValue;
+            return parsed;
         }
 
         return value;
